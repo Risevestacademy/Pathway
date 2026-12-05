@@ -17,12 +17,12 @@ export class HttpCareersRepository implements CareersRepository {
   constructor(private readonly api: CareersApi) {}
 
   async listCareers(params: { level?: CareerLevel; interestSlug?: string }): Promise<Career[]> {
-    const dtos = await this.api.listCareers(params);
-    return dtos.map(toCareer);
+    const catalogue = await this.api.listCareers(params);
+    return catalogue.items.map(toCareer);
   }
 
   async getCareer(id: string): Promise<CareerDetail> {
-    return toCareerDetail(await this.api.getCareer(id));
+    return toCareerDetail(await this.api.getCareer(id), id);
   }
 
   async getPathway(careerId: string): Promise<Pathway | null> {
