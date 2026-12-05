@@ -27,7 +27,8 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type Props = NativeStackScreenProps<RootStackParamList, "CreateAccount">;
 
 export function CreateAccountScreen({ navigation }: Props) {
-  const [fullName, setFullName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
@@ -35,9 +36,11 @@ export function CreateAccountScreen({ navigation }: Props) {
   const [errorMessage, setErrorMessage] = useState("");
 
   const handleCreateAccount = async () => {
+    const normalizedFirstName = firstName.trim();
+    const normalizedLastName = lastName.trim();
     const normalizedEmail = email.trim().toLowerCase();
-    if (!fullName.trim() || !normalizedEmail || !password) {
-      setErrorMessage("Enter your full name, email address, and password.");
+    if (!normalizedFirstName || !normalizedLastName || !normalizedEmail || !password) {
+      setErrorMessage("Enter your first and last name, email address, and password.");
       return;
     }
     if (!emailPattern.test(normalizedEmail)) {
@@ -49,7 +52,8 @@ export function CreateAccountScreen({ navigation }: Props) {
     setIsSubmitting(true);
     try {
       const response = await authApi.register({
-        fullName: fullName.trim(),
+        firstName: normalizedFirstName,
+        lastName: normalizedLastName,
         email: normalizedEmail,
         password,
       });
@@ -111,17 +115,30 @@ export function CreateAccountScreen({ navigation }: Props) {
 
           <View style={styles.fields}>
             <TextInput
-              accessibilityLabel="Full name"
+              accessibilityLabel="First name"
               autoCapitalize="words"
-              autoComplete="name"
+              autoComplete="given-name"
               editable={!isSubmitting}
-              onChangeText={setFullName}
-              placeholder="Full name"
+              onChangeText={setFirstName}
+              placeholder="First name"
               placeholderTextColor="#A8A8A8"
               returnKeyType="next"
               style={styles.input}
-              textContentType="name"
-              value={fullName}
+              textContentType="givenName"
+              value={firstName}
+            />
+            <TextInput
+              accessibilityLabel="Last name"
+              autoCapitalize="words"
+              autoComplete="family-name"
+              editable={!isSubmitting}
+              onChangeText={setLastName}
+              placeholder="Last name"
+              placeholderTextColor="#A8A8A8"
+              returnKeyType="next"
+              style={styles.input}
+              textContentType="familyName"
+              value={lastName}
             />
             <TextInput
               accessibilityLabel="Email address"

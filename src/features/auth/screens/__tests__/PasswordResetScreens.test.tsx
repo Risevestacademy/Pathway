@@ -23,6 +23,9 @@ const mockLogin = jest.fn();
 const mockGoogleSignIn = jest.fn();
 const mockVerifyEmail = jest.fn();
 const mockClearLocalSession = jest.fn();
+const mockMarkPasswordResetCompleted = jest.fn();
+const mockSetPasswordResetWarning = jest.fn();
+const mockClearPasswordResetCompleted = jest.fn();
 const mockSetPasswordResetEmail = jest.fn((email: string) => {
   mockResetState.email = email;
   mockResetState.otp = null;
@@ -52,11 +55,17 @@ jest.mock("@features/auth/context/AuthContext", () => ({
       state: { status: "unauthenticated" },
       passwordResetEmail: mockResetState.email,
       passwordResetOtp: mockResetState.otp,
+      passwordResetCompleted: false,
+      passwordResetWarning: null,
       login: mockLogin,
       signInWithGoogle: mockGoogleSignIn,
       verifyEmail: mockVerifyEmail,
       logout: jest.fn(),
+      updateUser: jest.fn(),
       clearLocalSession: mockClearLocalSession,
+      markPasswordResetCompleted: mockMarkPasswordResetCompleted,
+      setPasswordResetWarning: mockSetPasswordResetWarning,
+      clearPasswordResetCompleted: mockClearPasswordResetCompleted,
       setPasswordResetEmail: mockSetPasswordResetEmail,
       setPasswordResetOtp: mockSetPasswordResetOtp,
       clearPasswordResetFlow: mockClearPasswordResetFlow,

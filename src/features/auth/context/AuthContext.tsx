@@ -12,6 +12,7 @@ import { authSessionManager } from "../services/AuthSessionManager";
 
 export type AuthState =
   | { status: "loading" }
+  | { status: "transitioning" }
   | { status: "unauthenticated"; error?: string }
   | { status: "authenticated"; user: AuthUser };
 
@@ -19,11 +20,17 @@ interface AuthContextValue {
   state: AuthState;
   passwordResetEmail: string | null;
   passwordResetOtp: string | null;
+  passwordResetCompleted: boolean;
+  passwordResetWarning: string | null;
   login(request: LoginRequest): Promise<void>;
   verifyEmail(request: VerifyEmailRequest): Promise<void>;
   signInWithGoogle(): Promise<boolean>;
+  updateUser(user: AuthUser): void;
   logout(): Promise<void>;
   clearLocalSession(): Promise<void>;
+  markPasswordResetCompleted(): void;
+  setPasswordResetWarning(warning: string | null): void;
+  clearPasswordResetCompleted(): void;
   setPasswordResetEmail(email: string): void;
   setPasswordResetOtp(otp: string): void;
   clearPasswordResetFlow(): void;
@@ -35,29 +42,38 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<AuthState>({ status: "loading" });
   const [passwordResetEmail, setPasswordResetEmailState] = useState<string | null>(null);
   const [passwordResetOtp, setPasswordResetOtpState] = useState<string | null>(null);
+  const [passwordResetCompleted, setPasswordResetCompleted] = useState(false);
+  const [passwordResetWarning, setPasswordResetWarning] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
-    const unsubscribe = authSessionManager.subscribe(() => {
+    const synchronizeState = (error?: string) => {
       if (!isMounted) return;
+      if (authSessionManager.isSessionTransitioning()) {
+        setState({ status: "transitioning" });
+        return;
+      }
       const user = authSessionManager.getUser();
-      setState(user ? { status: "authenticated", user } : { status: "unauthenticated" });
-    });
+      if (__DEV__) {
+        console.info("[auth-trace] context:synchronize", {
+          hasUser: Boolean(user),
+          hasError: Boolean(error),
+        });
+      }
+      if (user) {
+        setState({ status: "authenticated", user });
+      } else {
+        setState(error ? { status: "unauthenticated", error } : { status: "unauthenticated" });
+      }
+    };
+
+    const unsubscribe = authSessionManager.subscribe(() => synchronizeState());
 
     void authSessionManager
       .restoreSession()
-      .then((user) => {
-        if (isMounted) {
-          setState(user ? { status: "authenticated", user } : { status: "unauthenticated" });
-        }
-      })
+      .then(() => synchronizeState())
       .catch(() => {
-        if (isMounted) {
-          setState({
-            status: "unauthenticated",
-            error: "We couldn't restore your session. Please sign in again.",
-          });
-        }
+        synchronizeState("We couldn't restore your session. Please sign in again.");
       });
 
     return () => {
@@ -75,11 +91,23 @@ export function AuthProvider({ children }: PropsWithChildren) {
     () => authSessionManager.signInWithGoogle(),
     [],
   );
+  const updateUser = useCallback(
+    (user: AuthUser) => authSessionManager.updateUser(user),
+    [],
+  );
   const logout = useCallback(() => authSessionManager.logout(), []);
   const clearLocalSession = useCallback(
     () => authSessionManager.clearLocalSession(),
     [],
   );
+  const markPasswordResetCompleted = useCallback(() => {
+    setPasswordResetCompleted(true);
+    setPasswordResetWarning(null);
+  }, []);
+  const clearPasswordResetCompleted = useCallback(() => {
+    setPasswordResetCompleted(false);
+    setPasswordResetWarning(null);
+  }, []);
   const setPasswordResetEmail = useCallback((email: string) => {
     setPasswordResetEmailState(email);
     setPasswordResetOtpState(null);
@@ -97,11 +125,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
       state,
       passwordResetEmail,
       passwordResetOtp,
+      passwordResetCompleted,
+      passwordResetWarning,
       login,
       verifyEmail,
       signInWithGoogle,
+      updateUser,
       logout,
       clearLocalSession,
+      markPasswordResetCompleted,
+      setPasswordResetWarning,
+      clearPasswordResetCompleted,
       setPasswordResetEmail,
       setPasswordResetOtp,
       clearPasswordResetFlow,
@@ -110,11 +144,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
       state,
       passwordResetEmail,
       passwordResetOtp,
+      passwordResetCompleted,
+      passwordResetWarning,
       login,
       verifyEmail,
       signInWithGoogle,
+      updateUser,
       logout,
       clearLocalSession,
+      markPasswordResetCompleted,
+      setPasswordResetWarning,
+      clearPasswordResetCompleted,
       setPasswordResetEmail,
       setPasswordResetOtp,
       clearPasswordResetFlow,

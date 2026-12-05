@@ -5,6 +5,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@app/navigation/types";
 import { CreateAccountScreen } from "../CreateAccountScreen";
 import { LoginScreen } from "../LoginScreen";
+import { ApiRequestError } from "@shared/api/client";
 
 const mockLogin = jest.fn();
 const mockGoogleSignIn = jest.fn();
@@ -101,6 +102,20 @@ describe("LoginScreen", () => {
     expect(getByRole("button", { name: "Log in" })).toBeTruthy();
   });
 
+  it("shows a useful error when login is rejected", async () => {
+    mockLogin.mockRejectedValue(new ApiRequestError(401, "Request failed"));
+    const { getByLabelText, getByRole, findByRole, findByText } = renderAuthNavigation();
+
+    fireEvent.changeText(getByLabelText("Email address"), "ada@example.com");
+    fireEvent.changeText(getByLabelText("Password"), "wrong-password");
+    fireEvent.press(getByRole("button", { name: "Log in" }));
+
+    expect(
+      await findByText("We couldn't sign you in. Check your details or verify your email."),
+    ).toBeTruthy();
+    expect(await findByRole("alert")).toBeTruthy();
+  });
+
   it("starts Google sign-in through the shared auth action", async () => {
     mockGoogleSignIn.mockResolvedValue(true);
     const { getByRole } = renderAuthNavigation();
@@ -118,6 +133,17 @@ describe("LoginScreen", () => {
 
     await waitFor(() => expect(mockGoogleSignIn).toHaveBeenCalledTimes(1));
     expect(queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the backend response status when Google token exchange fails", async () => {
+    mockGoogleSignIn.mockRejectedValue(new ApiRequestError(400, "Request failed"));
+    const { getByRole, findByText } = renderAuthNavigation();
+
+    fireEvent.press(getByRole("button", { name: "Continue with Google" }));
+
+    expect(
+      await findByText("Google sign-in couldn't be completed by the server (HTTP 400)."),
+    ).toBeTruthy();
   });
 
   it("navigates from the create-account screen when Sign in is pressed", async () => {

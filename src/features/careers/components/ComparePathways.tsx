@@ -96,8 +96,20 @@ export function ComparePathways({ careers, onBack }: Props) {
         />
         <CompareRow
           label="Roadmap"
-          left={compared[0].pathway ? `${compared[0].pathway.stepCount} steps` : "Not available"}
-          right={compared[1].pathway ? `${compared[1].pathway.stepCount} steps` : "Not available"}
+          left={
+            compared[0].pathway
+              ? compared[0].pathway.stepCount === null
+                ? "Available"
+                : `${compared[0].pathway.stepCount} steps`
+              : "Not available"
+          }
+          right={
+            compared[1].pathway
+              ? compared[1].pathway.stepCount === null
+                ? "Available"
+                : `${compared[1].pathway.stepCount} steps`
+              : "Not available"
+          }
         />
         <View style={styles.resultActions}>
           <PrimaryButton

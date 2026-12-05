@@ -31,18 +31,11 @@ const otpLength = 6;
 const resendCooldownSeconds = 60;
 
 export function VerifyEmailScreen({ navigation, route }: Props) {
-  const {
-    verifyEmail,
-    passwordResetEmail,
-    passwordResetOtp,
-    setPasswordResetOtp,
-  } = useAuth();
+  const { verifyEmail, passwordResetEmail, passwordResetOtp, setPasswordResetOtp } = useAuth();
   const params = route.params;
   const isPasswordReset = params.flow === "password-reset";
-  const email = isPasswordReset ? passwordResetEmail ?? "" : params.email;
-  const [otp, setOtp] = useState(() =>
-    isPasswordReset ? passwordResetOtp ?? "" : "",
-  );
+  const email = isPasswordReset ? (passwordResetEmail ?? "") : params.email;
+  const [otp, setOtp] = useState(() => (isPasswordReset ? (passwordResetOtp ?? "") : ""));
   const [isOtpFocused, setIsOtpFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResending, setIsResending] = useState(false);
@@ -50,6 +43,7 @@ export function VerifyEmailScreen({ navigation, route }: Props) {
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const inputRef = useRef<TextInput>(null);
+  const submissionStarted = useRef(false);
 
   useEffect(() => {
     if (resendSeconds <= 0) return undefined;
@@ -73,6 +67,7 @@ export function VerifyEmailScreen({ navigation, route }: Props) {
   };
 
   const handleVerify = async () => {
+    if (submissionStarted.current) return;
     if (otp.length !== otpLength) {
       setErrorMessage("Enter the 6-digit verification code.");
       setStatusMessage("");
@@ -80,6 +75,7 @@ export function VerifyEmailScreen({ navigation, route }: Props) {
       return;
     }
 
+    submissionStarted.current = true;
     setIsSubmitting(true);
     setErrorMessage("");
     setStatusMessage("");
@@ -88,10 +84,20 @@ export function VerifyEmailScreen({ navigation, route }: Props) {
         setPasswordResetOtp(otp);
         navigation.navigate("ResetPassword");
       } else {
+        if (__DEV__) console.info("[auth-trace] verify:calling-context");
         await verifyEmail({ email, otp });
+        if (__DEV__) console.info("[auth-trace] verify:context-resolved");
       }
       Keyboard.dismiss();
     } catch (error) {
+      if (__DEV__) {
+        console.warn(
+          "[auth-trace] verify:failed",
+          error instanceof ApiRequestError
+            ? { name: error.name, status: error.status, kind: error.kind }
+            : { name: error instanceof Error ? error.name : typeof error },
+        );
+      }
       if (error instanceof ApiRequestError && error.kind === "network") {
         setErrorMessage("Unable to connect. Check your internet connection and try again.");
       } else if (error instanceof ApiRequestError && error.status === 400) {
@@ -100,7 +106,9 @@ export function VerifyEmailScreen({ navigation, route }: Props) {
         setErrorMessage("We couldn't verify your email. Please try again.");
       }
     } finally {
+      submissionStarted.current = false;
       setIsSubmitting(false);
+      if (__DEV__) console.info("[auth-trace] verify:finished");
     }
   };
 
@@ -128,6 +136,15 @@ export function VerifyEmailScreen({ navigation, route }: Props) {
   };
 
   const formattedTime = `00:${String(resendSeconds).padStart(2, "0")}`;
+  const returnRoute = isPasswordReset ? "ForgotPassword" : "CreateAccount";
+  const returnToEmailEntry = () => navigation.replace(returnRoute);
+  const handleBack = () => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      returnToEmailEntry();
+    }
+  };
 
   return (
     <View style={styles.screen}>
@@ -152,18 +169,13 @@ export function VerifyEmailScreen({ navigation, route }: Props) {
         <Pressable
           accessibilityLabel="Go back"
           accessibilityRole="button"
-          onPress={() => navigation.goBack()}
+          onPress={handleBack}
           style={styles.backButton}
           hitSlop={8}
         >
           <ArrowLeft width={20} height={20} color={colors.text} />
         </Pressable>
-        <AccountLogo
-          width={173}
-          height={56}
-          style={styles.logo}
-          accessibilityLabel="Pathway"
-        />
+        <AccountLogo width={173} height={56} style={styles.logo} accessibilityLabel="Pathway" />
       </View>
 
       <KeyboardAvoidingView
@@ -200,10 +212,7 @@ export function VerifyEmailScreen({ navigation, route }: Props) {
             {Array.from({ length: otpLength }, (_, index) => {
               const isActive = isOtpFocused && index === Math.min(otp.length, otpLength - 1);
               return (
-                <View
-                  key={index}
-                  style={[styles.otpCell, isActive && styles.otpCellActive]}
-                >
+                <View key={index} style={[styles.otpCell, isActive && styles.otpCellActive]}>
                   {otp[index] ? (
                     <Text style={styles.otpDigit}>{otp[index]}</Text>
                   ) : isActive ? (
@@ -214,9 +223,7 @@ export function VerifyEmailScreen({ navigation, route }: Props) {
             })}
             <TextInput
               ref={inputRef}
-              accessibilityLabel={
-                isPasswordReset ? "Password reset code" : "Verification code"
-              }
+              accessibilityLabel={isPasswordReset ? "Password reset code" : "Verification code"}
               autoComplete="one-time-code"
               autoCorrect={false}
               caretHidden
@@ -285,11 +292,7 @@ export function VerifyEmailScreen({ navigation, route }: Props) {
 
           <Pressable
             accessibilityRole="link"
-            onPress={() =>
-              isPasswordReset
-                ? navigation.navigate("ForgotPassword")
-                : navigation.navigate("CreateAccount")
-            }
+            onPress={returnToEmailEntry}
             style={styles.differentEmailButton}
           >
             <Text style={styles.differentEmail}>Use a different email</Text>

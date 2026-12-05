@@ -12,6 +12,11 @@ import type { RootStackParamList } from "@app/navigation/types";
 jest.mock("@features/auth/context/AuthContext", () => ({
   useAuth: jest.fn(),
 }));
+jest.mock("../api/notificationsApi", () => ({
+  notificationsApi: {
+    getUnreadCount: jest.fn().mockReturnValue(new Promise<number>(() => {})),
+  },
+}));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@app/assets/icons/dashboard.svg", () => () => null);
 jest.mock("@app/assets/icons/folder.svg", () => () => null);
@@ -21,6 +26,7 @@ jest.mock("@app/assets/icons/pathways.svg", () => () => null);
 jest.mock("@app/assets/icons/cutie.svg", () => () => null);
 jest.mock("@app/assets/icons/flame.svg", () => () => null);
 jest.mock("@app/assets/icons/xpicon.svg", () => () => null);
+jest.mock("@app/assets/icons/notifs.svg", () => () => null);
 jest.mock("@app/assets/icons/onehome.svg", () => () => null);
 jest.mock("@app/assets/icons/onebin.svg", () => () => null);
 jest.mock("@app/assets/icons/postsign.svg", () => () => null);
@@ -50,13 +56,7 @@ describe("Dashboard navigation lifecycle", () => {
       refreshAccessToken: jest.fn(async () => null),
     });
     fetchMock.mockImplementation((url: string) =>
-      Promise.resolve(
-        response(
-          url.includes("/active-pathway")
-            ? { steps: [] }
-            : [],
-        ),
-      ),
+      Promise.resolve(response(url.includes("/active-pathway") ? { steps: [] } : [])),
     );
     mockUseAuth.mockReturnValue({
       state: {
@@ -72,11 +72,17 @@ describe("Dashboard navigation lifecycle", () => {
       },
       passwordResetEmail: null,
       passwordResetOtp: null,
+      passwordResetCompleted: false,
+      passwordResetWarning: null,
       login: jest.fn(),
       verifyEmail: jest.fn(),
       signInWithGoogle: jest.fn(),
+      updateUser: jest.fn(),
       logout: jest.fn(),
       clearLocalSession: jest.fn(),
+      markPasswordResetCompleted: jest.fn(),
+      setPasswordResetWarning: jest.fn(),
+      clearPasswordResetCompleted: jest.fn(),
       setPasswordResetEmail: jest.fn(),
       setPasswordResetOtp: jest.fn(),
       clearPasswordResetFlow: jest.fn(),
@@ -110,7 +116,7 @@ describe("Dashboard navigation lifecycle", () => {
     await waitFor(() => {
       expect(screen.getByTestId("dashboard-hero-card")).toBeTruthy();
       expect(screen.getByText("Your pathway\nstarts here!")).toBeTruthy();
-      expect(screen.getByText("Continue →")).toBeTruthy();
+      expect(screen.getByText("Continue")).toBeTruthy();
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
 

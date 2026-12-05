@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
@@ -9,7 +8,6 @@ import {
   View,
 } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { usePostHog } from "posthog-react-native";
 import { ScreenContainer } from "@shared/components/ScreenContainer";
 import { CatalogueSkeleton } from "@shared/components/CatalogueSkeleton";
 import { EmptyState } from "@shared/components/EmptyState";
@@ -30,13 +28,13 @@ import { useAuth } from "@features/auth/context/AuthContext";
 import { DashboardTabBar } from "@features/dashboard/components/DashboardTabBar";
 import { navigateToDashboardTab } from "@features/dashboard/navigation";
 import type { DashboardTab } from "@features/dashboard/types";
+import { usePathwayAnalytics } from "@shared/analytics/usePathwayAnalytics";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Catalogue">;
 
 export function CatalogueScreen({ navigation, route }: Props) {
-  const posthog = usePostHog();
-  const { logout, state: authState } = useAuth();
-  const [isSigningOut, setIsSigningOut] = useState(false);
+  const analytics = usePathwayAnalytics();
+  const { state: authState } = useAuth();
   const [exploreTab, setExploreTab] = useState<"Discover" | "Compare">("Discover");
   const store = useCareersStore();
   const userId = authState.status === "authenticated" ? authState.user.id : "anonymous";
@@ -59,16 +57,16 @@ export function CatalogueScreen({ navigation, route }: Props) {
 
   useEffect(() => {
     if (store.listStatus === "error") {
-      posthog.logger.error("career catalogue request failed", {
+      analytics.logger.error("career catalogue request failed", {
         career_level: store.levelFilter,
         filter_count: store.interestTags.length,
         status: "error",
       });
     }
-  }, [posthog, store.interestTags.length, store.levelFilter, store.listStatus]);
+  }, [analytics, store.interestTags.length, store.levelFilter, store.listStatus]);
 
   const clearFilters = () => {
-    posthog.capture("career_filters_cleared", {
+    analytics.capture("career_filters_cleared", {
       filter_count: store.interestTags.length,
       career_level: store.levelFilter,
     });
@@ -77,7 +75,7 @@ export function CatalogueScreen({ navigation, route }: Props) {
   };
 
   const changeLevelFilter = (selectedLevel: typeof store.levelFilter) => {
-    posthog.capture("career_level_filter_changed", {
+    analytics.capture("career_level_filter_changed", {
       previous_career_level: store.levelFilter,
       career_level: selectedLevel,
     });
@@ -85,7 +83,7 @@ export function CatalogueScreen({ navigation, route }: Props) {
   };
 
   const openCareer = (careerId: string) => {
-    posthog.capture("career_opened", {
+    analytics.capture("career_opened", {
       career_id: careerId,
       career_level: store.levelFilter,
       is_filtered: store.interestTags.length > 0,
@@ -102,20 +100,6 @@ export function CatalogueScreen({ navigation, route }: Props) {
     });
   };
 
-  const handleSignOut = async () => {
-    setIsSigningOut(true);
-    try {
-      await logout();
-    } catch {
-      Alert.alert(
-        "Sign-out incomplete",
-        "We couldn't complete server sign-out or local credential cleanup. Please try again.",
-      );
-    } finally {
-      setIsSigningOut(false);
-    }
-  };
-
   const fitLabel = CAREER_LEVEL_LABELS[store.levelFilter].toLowerCase();
   const selectTab = (tab: DashboardTab) => navigateToDashboardTab(navigation, tab);
 
@@ -123,19 +107,6 @@ export function CatalogueScreen({ navigation, route }: Props) {
     <ScreenContainer scroll={false} testID="catalogue-screen">
       <View style={styles.flex}>
         <View style={styles.screenHeader}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: isSigningOut, busy: isSigningOut }}
-            disabled={isSigningOut}
-            onPress={handleSignOut}
-            style={styles.signOutButton}
-          >
-            {isSigningOut ? (
-              <ActivityIndicator color={colors.primary} size="small" />
-            ) : (
-              <Text style={styles.signOutLabel}>Sign out</Text>
-            )}
-          </Pressable>
           <View style={styles.segmentedControl} accessibilityRole="tablist">
             <Pressable
               accessibilityRole="tab"
@@ -347,11 +318,4 @@ const styles = StyleSheet.create({
   title: { ...typography.title, color: colors.text, marginBottom: spacing.xs },
   subtitle: { ...typography.body, color: colors.textSecondary, marginBottom: spacing.lg },
   count: { ...typography.caption, color: colors.textSecondary, marginBottom: spacing.md },
-  signOutButton: {
-    alignSelf: "flex-end",
-    minHeight: 32,
-    justifyContent: "center",
-    paddingHorizontal: spacing.xs,
-  },
-  signOutLabel: { ...typography.body, color: colors.primary, fontWeight: "600" },
 });

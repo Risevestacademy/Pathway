@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, type PropsWithChildren } from "react";
 import { StatusBar } from "react-native";
 import * as Sentry from "@sentry/react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { PostHogProvider } from "posthog-react-native";
+import { PostHogProvider, usePostHog } from "posthog-react-native";
 import { AuthProvider, useAuth } from "./src/features/auth/context/AuthContext";
 import { RootNavigator } from "./src/app/navigation/RootNavigator";
 import { SplashScreen } from "./src/app/screens/SplashScreen";
@@ -40,13 +40,31 @@ function AppNavigator() {
         backgroundColor={isSplashVisible ? "transparent" : undefined}
         translucent={isSplashVisible}
       />
-      {isSplashVisible || state.status === "loading" ? (
+      {isSplashVisible ||
+      state.status === "loading" ||
+      state.status === "transitioning" ? (
         <SplashScreen />
       ) : (
         <RootNavigator />
       )}
     </>
   );
+}
+
+function AnalyticsConsentGate({ children }: PropsWithChildren) {
+  const { state } = useAuth();
+  const posthog = usePostHog();
+  const analyticsEnabled =
+    state.status === "authenticated" && state.user.analyticsEnabled === true;
+
+  useEffect(() => {
+    const updateConsent = analyticsEnabled ? posthog.optIn() : posthog.optOut();
+    void updateConsent.catch((error: unknown) => {
+      console.error("Could not apply the analytics preference.", error);
+    });
+  }, [analyticsEnabled, posthog]);
+
+  return children;
 }
 
 function App() {
@@ -57,15 +75,19 @@ function App() {
           {posthogProjectToken ? (
             <PostHogProvider
               apiKey={posthogProjectToken}
+              autocapture={false}
               options={{
                 host: posthogHost,
+                defaultOptIn: false,
                 logs: {
                   serviceName: "pathway-mobile",
                   environment: __DEV__ ? "development" : "production",
                 },
               }}
             >
-              <AppNavigator />
+              <AnalyticsConsentGate>
+                <AppNavigator />
+              </AnalyticsConsentGate>
             </PostHogProvider>
           ) : (
             <AppNavigator />

@@ -99,14 +99,16 @@ describe("CreateAccountScreen", () => {
       .mockResolvedValue({ message: "Verification code sent", email: "ada@example.com" });
     const { getByLabelText, getByRole, getByText } = renderCreateAccount();
 
-    fireEvent.changeText(getByLabelText("Full name"), "  Ada Obi  ");
+    fireEvent.changeText(getByLabelText("First name"), "  Ada ");
+    fireEvent.changeText(getByLabelText("Last name"), " Obi  ");
     fireEvent.changeText(getByLabelText("Email address"), " ADA@EXAMPLE.COM ");
     fireEvent.changeText(getByLabelText("Password"), "Password123!");
     fireEvent.press(getByRole("button", { name: "Create account" }));
 
     await waitFor(() =>
       expect(register).toHaveBeenCalledWith({
-        fullName: "Ada Obi",
+        firstName: "Ada",
+        lastName: "Obi",
         email: "ada@example.com",
         password: "Password123!",
       }),
@@ -119,12 +121,26 @@ describe("CreateAccountScreen", () => {
     const register = jest.spyOn(authApi, "register");
     const { getByLabelText, getByRole, getByText } = renderCreateAccount();
 
-    fireEvent.changeText(getByLabelText("Full name"), "Ada Obi");
+    fireEvent.changeText(getByLabelText("First name"), "Ada");
+    fireEvent.changeText(getByLabelText("Last name"), "Obi");
     fireEvent.changeText(getByLabelText("Email address"), "invalid-email");
     fireEvent.changeText(getByLabelText("Password"), "Password123!");
     fireEvent.press(getByRole("button", { name: "Create account" }));
 
     expect(getByText("Enter a valid email address.")).toBeTruthy();
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it("requires both first and last names before submitting", () => {
+    const register = jest.spyOn(authApi, "register");
+    const { getByLabelText, getByRole, getByText } = renderCreateAccount();
+
+    fireEvent.changeText(getByLabelText("First name"), "Ada");
+    fireEvent.changeText(getByLabelText("Email address"), "ada@example.com");
+    fireEvent.changeText(getByLabelText("Password"), "Password123!");
+    fireEvent.press(getByRole("button", { name: "Create account" }));
+
+    expect(getByText("Enter your first and last name, email address, and password.")).toBeTruthy();
     expect(register).not.toHaveBeenCalled();
   });
 });

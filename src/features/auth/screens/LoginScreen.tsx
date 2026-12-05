@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -34,8 +34,10 @@ export function LoginScreen({ navigation }: Props) {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const submissionStarted = useRef(false);
 
   const handleLogin = async () => {
+    if (submissionStarted.current) return;
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail || !password) {
       setErrorMessage("Enter your email address and password.");
@@ -47,10 +49,21 @@ export function LoginScreen({ navigation }: Props) {
     }
 
     setErrorMessage("");
+    submissionStarted.current = true;
     setIsSubmitting(true);
     try {
+      if (__DEV__) console.info("[auth-trace] login:calling-context");
       await login({ email: normalizedEmail, password });
+      if (__DEV__) console.info("[auth-trace] login:context-resolved");
     } catch (error) {
+      if (__DEV__) {
+        console.warn(
+          "[auth-trace] login:failed",
+          error instanceof ApiRequestError
+            ? { name: error.name, status: error.status, kind: error.kind }
+            : { name: error instanceof Error ? error.name : typeof error },
+        );
+      }
       if (error instanceof ApiRequestError && error.status === 401) {
         setErrorMessage("We couldn't sign you in. Check your details or verify your email.");
       } else if (error instanceof ApiRequestError && error.kind === "network") {
@@ -59,7 +72,9 @@ export function LoginScreen({ navigation }: Props) {
         setErrorMessage("We couldn't sign you in. Please try again.");
       }
     } finally {
+      submissionStarted.current = false;
       setIsSubmitting(false);
+      if (__DEV__) console.info("[auth-trace] login:finished");
     }
   };
 

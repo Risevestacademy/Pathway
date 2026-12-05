@@ -27,7 +27,8 @@ describe("AuthApi", () => {
 
     await expect(
       api.register({
-        fullName: "Ada Obi",
+        firstName: "Ada",
+        lastName: "Obi",
         email: "ada@example.com",
         password: "Password123!",
       }),
@@ -43,7 +44,8 @@ describe("AuthApi", () => {
           "X-Client-Platform": "mobile",
         },
         body: JSON.stringify({
-          fullName: "Ada Obi",
+          firstName: "Ada",
+          lastName: "Obi",
           email: "ada@example.com",
           password: "Password123!",
         }),

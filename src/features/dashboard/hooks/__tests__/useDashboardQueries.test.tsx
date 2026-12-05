@@ -1,13 +1,18 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Pressable, Text, View } from "react-native";
 import { configureApiAuth } from "@shared/api/client";
+import type { ActivePathwayResponseDto } from "@features/dashboard/types";
 import {
   clearDashboardQueryCache,
+  refreshDashboardQueries,
+  updateDashboardActivePathwayCache,
+  updateDashboardStepCache,
   useActivePathway,
+  useSavedPathways,
 } from "../useDashboardQueries";
 
 type QueryStackParamList = { Home: undefined; Away: undefined };
@@ -43,6 +48,23 @@ function ActivePathwayProbe({
   );
 }
 
+function StepProgressProbe() {
+  const active = useActivePathway("step-user");
+  const saved = useSavedPathways("step-user");
+  return (
+    <View>
+      <Text testID="active-progress">
+        {active.data?.progress?.completed}/{active.data?.progress?.total}:
+        {active.data?.progress?.percentage}
+      </Text>
+      <Text testID="saved-progress">
+        {saved.pathways[0]?.progress.completed}/{saved.pathways[0]?.progress.total}:
+        {saved.pathways[0]?.progress.percentage}
+      </Text>
+    </View>
+  );
+}
+
 function renderProbe() {
   return render(
     <NavigationContainer>
@@ -60,7 +82,7 @@ function renderProbe() {
   );
 }
 
-const activePathway = {
+const activePathway: ActivePathwayResponseDto = {
   career: {
     id: "career-1",
     slug: "frontend-developer",
@@ -236,5 +258,101 @@ describe("useActivePathway", () => {
       expect(reopenedScreen.getByTestId("query-status").props.children).toBe("success"),
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not let a pre-mutation GET overwrite the mutation result", async () => {
+    const deferred: { resolve: (value: Response) => void } = {
+      resolve: () => undefined,
+    };
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          deferred.resolve = resolve;
+        }),
+    );
+    const screen = renderProbe();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const activatedPathway: ActivePathwayResponseDto = {
+      ...activePathway,
+      career: {
+        id: "career-2",
+        slug: "activated-pathway",
+        title: "Activated pathway",
+        roleSummary: "A pathway.",
+        retired: false,
+      },
+    };
+    updateDashboardActivePathwayCache("restored-user", activatedPathway);
+    deferred.resolve(response(activePathway));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("career-title").props.children).toBe("Activated pathway"),
+    );
+    screen.unmount();
+  });
+
+  it("starts a new forced reconciliation request while an older GET is pending", async () => {
+    const deferred: { resolve: (value: Response) => void } = {
+      resolve: () => undefined,
+    };
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          deferred.resolve = resolve;
+        }),
+    );
+    const screen = renderProbe();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const reconciledPathway = {
+      ...activePathway,
+      career: { ...activePathway.career, title: "Reconciled pathway" },
+    };
+    fetchMock.mockResolvedValueOnce(response(reconciledPathway)).mockResolvedValueOnce(response([]));
+
+    await act(async () => {
+      await refreshDashboardQueries("restored-user");
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    deferred.resolve(response(activePathway));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("career-title").props.children).toBe("Reconciled pathway"),
+    );
+    screen.unmount();
+  });
+
+  it("updates active and saved pathway progress after step completion", async () => {
+    const savedPathway = {
+      career: {
+        id: "career-1",
+        slug: "frontend-developer",
+        title: "Frontend Developer",
+        retired: false,
+      },
+      isActive: true,
+      progress: { completed: 1, total: 3, percentage: 33 },
+    };
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        response(url.includes("/active-pathway") ? activePathway : [savedPathway]),
+      ),
+    );
+    const screen = render(
+      <NavigationContainer>
+        <Stack.Navigator>
+          <Stack.Screen name="Home" component={StepProgressProbe} />
+          <Stack.Screen name="Away" component={StepProgressProbe} />
+        </Stack.Navigator>
+      </NavigationContainer>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("saved-progress").props.children).toEqual([1, "/", 3, ":", 33]),
+    );
+
+    act(() => updateDashboardStepCache("step-user", "step-2", "COMPLETED"));
+
+    expect(screen.getByTestId("active-progress").props.children).toEqual([2, "/", 3, ":", 67]);
+    expect(screen.getByTestId("saved-progress").props.children).toEqual([2, "/", 3, ":", 67]);
   });
 });

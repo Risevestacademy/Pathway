@@ -7,19 +7,18 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { usePostHog } from "posthog-react-native";
 import OnboardIcon from "@app/assets/icons/onboard.svg";
 import { SelectField } from "@shared/components/SelectField";
 import { colors, radius, spacing, typography } from "@shared/design-system/tokens";
+import { usePathwayAnalytics } from "@shared/analytics/usePathwayAnalytics";
 import type { RootStackParamList } from "@app/navigation/types";
-import type { SkillDto } from "@features/careers/api/dtos";
 import { TagInput } from "../components/TagInput";
 import { SkillSelector } from "../components/SkillSelector";
-import { skillsApi } from "../api/skillsApi";
 import {
   GOAL_OPTIONS,
   INTERNSHIP_OPTIONS,
@@ -28,16 +27,55 @@ import {
   YEARS_OF_WORK_OPTIONS,
 } from "../types";
 import { useOnboardingStore } from "../store/onboardingStore";
+import { useAuth } from "@features/auth/context/AuthContext";
+import { authApi } from "@features/auth/api/authApi";
+import { authSessionManager } from "@features/auth/services/AuthSessionManager";
+import { skillsAssessmentApi } from "@features/dashboard/api/skillsAssessmentApi";
+import {
+  profileApi,
+  type OnboardingOptionsDto,
+  type ProfileOptionDto,
+  type ProfileSkillDto,
+  type ProfileUpdate,
+} from "@features/profile/api/profileApi";
+import { mapInterestToSlug } from "../data/interestFieldMap";
+import { markOnboardingComplete } from "../services/onboardingCompletion";
 
 type Props = NativeStackScreenProps<RootStackParamList, "AboutYou">;
 
 const SKILLS_LOAD_ERROR = "Could not load skills. Check your connection and try again.";
 
+function normalizeLabel(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function findMatchingOption(
+  options: ProfileOptionDto[],
+  selectedValue: string | null,
+  localOptions: readonly { value: string; label: string }[],
+): ProfileOptionDto | undefined {
+  if (!selectedValue) return undefined;
+  const local = localOptions.find((option) => option.value === selectedValue);
+  const normalizedValue = normalizeLabel(selectedValue);
+  const normalizedLabel = local ? normalizeLabel(local.label) : null;
+  return options.find(
+    (option) =>
+      normalizeLabel(option.value) === normalizedValue ||
+      (normalizedLabel !== null && normalizeLabel(option.label) === normalizedLabel),
+  );
+}
+
 export function AboutYouScreen({ navigation }: Props) {
-  const posthog = usePostHog();
+  const analytics = usePathwayAnalytics();
+  const { updateUser, state } = useAuth();
   const {
+    level,
     profession,
     setProfession,
+    highestQualification,
+    setHighestQualification,
+    fieldOfStudy,
+    setFieldOfStudy,
     yearsOfWork,
     setYearsOfWork,
     internships,
@@ -54,17 +92,23 @@ export function AboutYouScreen({ navigation }: Props) {
     setRoadmapTime,
     markSkipped,
   } = useOnboardingStore();
-  const [availableSkills, setAvailableSkills] = useState<SkillDto[]>([]);
+  const [availableSkills, setAvailableSkills] = useState<ProfileSkillDto[]>([]);
+  const [onboardingOptions, setOnboardingOptions] = useState<OnboardingOptionsDto | null>(null);
   const [skillsLoading, setSkillsLoading] = useState(true);
   const [skillsError, setSkillsError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    skillsApi
-      .listSkills()
+    profileApi
+      .getOnboardingOptions()
       .then((response) => {
-        if (active) setAvailableSkills(response);
+        if (active) {
+          setOnboardingOptions(response);
+          setAvailableSkills(response.skills);
+        }
       })
       .catch(() => {
         if (active) {
@@ -81,8 +125,105 @@ export function AboutYouScreen({ navigation }: Props) {
     };
   }, [loadAttempt]);
 
-  const showCareers = () => {
-    posthog.capture("onboarding_details_submitted", {
+  const persistAnswers = async (assertCurrentSession: () => void) => {
+    const options = onboardingOptions ?? (await profileApi.getOnboardingOptions());
+    assertCurrentSession();
+    const update: ProfileUpdate = {};
+    if (level) update.careerStage = level;
+
+    if (highestQualification) {
+      const education = findMatchingOption(
+        options.educationLevels,
+        highestQualification,
+        options.educationLevels,
+      );
+      if (!education) {
+        throw new Error("Your education level is no longer available. Please select it again.");
+      }
+      update.educationLevel = education.value;
+    }
+    if (fieldOfStudy?.trim()) update.courseOfStudy = fieldOfStudy.trim();
+
+    if (yearsOfWork) {
+      const experience = findMatchingOption(options.experienceOptions, yearsOfWork, YEARS_OF_WORK_OPTIONS);
+      if (!experience) {
+        throw new Error("Your experience option is no longer available. Please select it again.");
+      }
+      update.experienceYears = experience.value;
+    }
+    if (internships) {
+      const internship = findMatchingOption(options.internshipOptions, internships, INTERNSHIP_OPTIONS);
+      if (!internship) {
+        throw new Error("Your internship option is no longer available. Please select it again.");
+      }
+      update.internshipCount = internship.value;
+    }
+
+    const goalLabel = GOAL_OPTIONS.find((option) => option.value === goal)?.label;
+    if (goalLabel) update.learningGoals = [goalLabel];
+    const timeLabel = ROADMAP_OPTIONS.find((option) => option.value === roadmapTime)?.label;
+    if (timeLabel) update.weeklyTimeCommitment = timeLabel;
+
+    const careerInterests = interests
+      .map((interest) => {
+        const mappedSlug = mapInterestToSlug(interest);
+        return options.fields.find(
+          (field) =>
+            field.slug.toLowerCase() === interest.trim().toLowerCase() ||
+            field.name.toLowerCase() === interest.trim().toLowerCase() ||
+            (mappedSlug !== null && field.slug === mappedSlug),
+        )?.slug;
+      })
+      .filter((slug): slug is string => Boolean(slug));
+    if (careerInterests.length) {
+      update.careerInterests = [...new Set(careerInterests)];
+    }
+
+    const selectedSkillIds = selectedSkills.map((name) =>
+      options.skills.find((skill) => skill.name.toLowerCase() === name.trim().toLowerCase())?.id,
+    );
+    if (selectedSkillIds.some((id) => !id)) {
+      throw new Error("One or more selected skills are no longer available. Please review them.");
+    }
+
+    if (Object.keys(update).length) {
+      assertCurrentSession();
+      const updatedUser = await profileApi.updateProfile(update);
+      assertCurrentSession();
+      updateUser(updatedUser);
+    }
+    const skillIds = selectedSkillIds.filter((id): id is string => id !== undefined);
+    assertCurrentSession();
+    await skillsAssessmentApi.replaceMySkills(skillIds);
+    assertCurrentSession();
+    const user = await authApi.getCurrentUser();
+    assertCurrentSession();
+    updateUser(user);
+  };
+
+  const showCareers = async () => {
+    if (saving) return;
+    if (state.status !== "authenticated") return;
+    const ownerId = state.user.id;
+    const sessionGeneration = authSessionManager.getSessionGeneration();
+    const assertCurrentSession = () => {
+      if (!authSessionManager.isCurrentSession(ownerId, sessionGeneration)) {
+        throw new Error("Your session ended. Please sign in again.");
+      }
+    };
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await persistAnswers(assertCurrentSession);
+      assertCurrentSession();
+      await markOnboardingComplete(ownerId);
+      assertCurrentSession();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Please try again.");
+      setSaving(false);
+      return;
+    }
+    analytics.capture("onboarding_details_submitted", {
       has_profession: profession !== null,
       has_work_experience: yearsOfWork !== null,
       has_internship_experience: internships !== null,
@@ -91,23 +232,40 @@ export function AboutYouScreen({ navigation }: Props) {
       has_goal: goal !== null,
       has_roadmap_time: roadmapTime !== null,
     });
-    posthog.logger.info("onboarding details completed", {
+    analytics.logger.info("onboarding details completed", {
       skill_count: selectedSkills.length,
       interest_count: interests.length,
       status: "submitted",
     });
-    navigation.navigate("Home");
+    navigation.reset({ index: 0, routes: [{ name: "Home" }] });
+    setSaving(false);
   };
 
-  const skip = () => {
-    posthog.capture("onboarding_details_skipped", {
+  const skip = async () => {
+    if (saving || state.status !== "authenticated") return;
+    const ownerId = state.user.id;
+    const sessionGeneration = authSessionManager.getSessionGeneration();
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await markOnboardingComplete(ownerId);
+      if (!authSessionManager.isCurrentSession(ownerId, sessionGeneration)) {
+        throw new Error("Your session ended. Please sign in again.");
+      }
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Please try again.");
+      setSaving(false);
+      return;
+    }
+    analytics.capture("onboarding_details_skipped", {
       completed_field_count:
         [profession, yearsOfWork, internships, goal, roadmapTime].filter(Boolean).length +
         selectedSkills.length +
         interests.length,
     });
     markSkipped();
-    navigation.navigate("Home");
+    navigation.reset({ index: 0, routes: [{ name: "Home" }] });
+    setSaving(false);
   };
 
   const toggleSkill = (skillName: string) => {
@@ -145,6 +303,22 @@ export function AboutYouScreen({ navigation }: Props) {
             onChange={setProfession}
           />
 
+          <Text style={styles.label}>Education <Text style={styles.optional}>(Optional)</Text></Text>
+          <SelectField
+            testID="education-level-select"
+            placeholder="Highest qualification"
+            value={highestQualification}
+            options={onboardingOptions?.educationLevels ?? []}
+            onChange={setHighestQualification}
+          />
+          <TextInput
+            accessibilityLabel="Field of study"
+            onChangeText={setFieldOfStudy}
+            placeholder="Field of study"
+            style={styles.textInput}
+            value={fieldOfStudy ?? ""}
+          />
+
           <View style={styles.labelRow}>
             <Text style={styles.label}>Experience</Text>
             <Pressable
@@ -162,7 +336,7 @@ export function AboutYouScreen({ navigation }: Props) {
                 testID="years-select"
                 placeholder="Years of work"
                 value={yearsOfWork}
-                options={[...YEARS_OF_WORK_OPTIONS]}
+                options={onboardingOptions?.experienceOptions ?? [...YEARS_OF_WORK_OPTIONS]}
                 onChange={setYearsOfWork}
               />
             </View>
@@ -171,7 +345,7 @@ export function AboutYouScreen({ navigation }: Props) {
                 testID="internships-select"
                 placeholder="Internships"
                 value={internships}
-                options={[...INTERNSHIP_OPTIONS]}
+                options={onboardingOptions?.internshipOptions ?? [...INTERNSHIP_OPTIONS]}
                 onChange={setInternships}
               />
             </View>
@@ -241,7 +415,8 @@ export function AboutYouScreen({ navigation }: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Skip for now"
-            onPress={skip}
+            disabled={saving}
+            onPress={() => void skip()}
             testID="skip-button"
             style={styles.skipButton}
           >
@@ -250,13 +425,20 @@ export function AboutYouScreen({ navigation }: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Show careers"
-            onPress={showCareers}
+            accessibilityState={{ disabled: saving, busy: saving }}
+            disabled={saving}
+            onPress={() => void showCareers()}
             testID="show-careers-button"
             style={styles.showButton}
           >
-            <Text style={styles.showText}>Show careers</Text>
+            <Text style={styles.showText}>{saving ? "Saving…" : "Show careers"}</Text>
           </Pressable>
         </View>
+        {saveError ? (
+          <Text accessibilityRole="alert" style={styles.saveError}>
+            We couldn&apos;t save your profile. {saveError}
+          </Text>
+        ) : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -277,6 +459,16 @@ const styles = StyleSheet.create({
   title: { ...typography.sectionTitle, color: colors.text, marginBottom: spacing.sm },
   subtitle: { ...typography.caption, color: colors.textSecondary, marginBottom: spacing.xl },
   label: { ...typography.caption, color: colors.text, fontWeight: "600", marginBottom: spacing.sm },
+  textInput: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.lg,
+    color: colors.text,
+    ...typography.body,
+    marginBottom: spacing.md,
+  },
   optional: { color: colors.textTertiary, fontWeight: "400" },
   labelRow: {
     flexDirection: "row",
@@ -315,4 +507,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   showText: { ...typography.bodyMedium, color: colors.surface },
+  saveError: {
+    ...typography.caption,
+    color: colors.danger,
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.md,
+  },
 });

@@ -13,6 +13,11 @@ jest.mock("../hooks/useDashboardQueries", () => ({
   useActivePathway: jest.fn(),
   useSavedPathways: jest.fn(),
 }));
+jest.mock("../api/notificationsApi", () => ({
+  notificationsApi: {
+    getUnreadCount: jest.fn().mockReturnValue(new Promise<number>(() => {})),
+  },
+}));
 jest.mock("@features/careers/store/savedCareersStore", () => ({
   useSavedCareers: jest.fn(),
 }));
@@ -28,6 +33,7 @@ jest.mock("@app/assets/icons/pathways.svg", () => () => null);
 jest.mock("@app/assets/icons/cutie.svg", () => () => null);
 jest.mock("@app/assets/icons/flame.svg", () => () => null);
 jest.mock("@app/assets/icons/xpicon.svg", () => () => null);
+jest.mock("@app/assets/icons/notifs.svg", () => () => null);
 jest.mock("@app/assets/icons/onehome.svg", () => () => null);
 jest.mock("@app/assets/icons/onebin.svg", () => () => null);
 jest.mock("@app/assets/icons/postsign.svg", () => () => null);
@@ -45,6 +51,13 @@ function renderDashboard() {
     <NavigationContainer>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Home" component={DashboardScreen} />
+        <Stack.Screen name="Account">{() => <Text>Account destination</Text>}</Stack.Screen>
+        <Stack.Screen name="Notifications">
+          {() => <Text>Notifications destination</Text>}
+        </Stack.Screen>
+        <Stack.Screen name="NotificationSettings">
+          {() => <Text>Notification settings destination</Text>}
+        </Stack.Screen>
         <Stack.Screen name="Catalogue">
           {({ navigation }) => (
             <>
@@ -88,11 +101,17 @@ describe("DashboardScreen", () => {
       },
       passwordResetEmail: null,
       passwordResetOtp: null,
+      passwordResetCompleted: false,
+      passwordResetWarning: null,
       login: jest.fn(),
       verifyEmail: jest.fn(),
       signInWithGoogle: jest.fn(),
+      updateUser: jest.fn(),
       logout: jest.fn(),
       clearLocalSession: jest.fn(),
+      markPasswordResetCompleted: jest.fn(),
+      setPasswordResetWarning: jest.fn(),
+      clearPasswordResetCompleted: jest.fn(),
       setPasswordResetEmail: jest.fn(),
       setPasswordResetOtp: jest.fn(),
       clearPasswordResetFlow: jest.fn(),
@@ -152,6 +171,52 @@ describe("DashboardScreen", () => {
     expect(queryByTestId("dashboard-hero-card")).toBeTruthy();
   });
 
+  it("uses the documented first and last names when fullName is null", () => {
+    mockUseAuth.mockReturnValue({
+      ...mockUseAuth(),
+      state: {
+        status: "authenticated",
+        user: {
+          id: "user-1",
+          email: "maya@example.com",
+          role: "user",
+          fullName: null,
+          firstName: "Maya",
+          lastName: "Okafor",
+          emailVerified: true,
+          createdAt: "2026-01-01",
+        },
+      },
+    });
+
+    const { getByText } = renderDashboard();
+
+    expect(getByText(/Maya/)).toBeTruthy();
+  });
+
+  it("renders a fallback greeting when no authenticated user name is available", () => {
+    mockUseAuth.mockReturnValue({
+      ...mockUseAuth(),
+      state: {
+        status: "authenticated",
+        user: {
+          id: "user-1",
+          email: "maya@example.com",
+          role: "user",
+          fullName: null,
+          firstName: null,
+          lastName: null,
+          emailVerified: true,
+          createdAt: "2026-01-01",
+        },
+      },
+    });
+
+    const { getByText } = renderDashboard();
+
+    expect(getByText(/there/)).toBeTruthy();
+  });
+
   it("does not render new-user zero states while active-pathway data is loading", () => {
     mockUseActivePathway.mockReturnValue({
       activePathway: null,
@@ -204,6 +269,18 @@ describe("DashboardScreen", () => {
     const { getByLabelText, getByText } = renderDashboard();
     fireEvent.press(getByLabelText("Explore"));
     await waitFor(() => expect(getByText("Explore destination")).toBeTruthy());
+  });
+
+  it("opens Notifications from the dashboard notification icon", async () => {
+    const { getByTestId, getByText } = renderDashboard();
+    fireEvent.press(getByTestId("notifications-button"));
+    await waitFor(() => expect(getByText("Notifications destination")).toBeTruthy());
+  });
+
+  it("opens the account hub when the profile avatar is pressed", async () => {
+    const { getByTestId, getByText } = renderDashboard();
+    fireEvent.press(getByTestId("profile-button"));
+    await waitFor(() => expect(getByText("Account destination")).toBeTruthy());
   });
 
   it("keeps the hero visible when switching Home → Explore → Home", async () => {
@@ -442,8 +519,8 @@ describe("DashboardScreen", () => {
 
   it("routes an existing project Continue action to the Pathway tab", async () => {
     process.env.EXPO_PUBLIC_DASHBOARD_FIXTURE = "existing";
-    const { getByText } = renderDashboard();
-    fireEvent.press(getByText("Continue"));
+    const { getAllByText, getByText } = renderDashboard();
+    fireEvent.press(getAllByText("Continue")[1]);
     await waitFor(() => expect(getByText("Pathway destination")).toBeTruthy());
   });
 });

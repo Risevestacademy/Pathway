@@ -35,6 +35,16 @@ export interface Skill {
   name: string;
 }
 
+export interface CareerRequirement {
+  id: string;
+  title: string;
+  provider: string;
+  url: string;
+  costStatus: string;
+  estimatedWeeks: number | null;
+  badgeImageUrl: string | null;
+}
+
 export interface CareerDetail {
   id: string;
   slug: string;
@@ -46,7 +56,11 @@ export interface CareerDetail {
   targetLevels: CareerLevel[];
   skills: Skill[];
   outlook: OutlookEntry[];
-  pathway: { id: string; title: string; stepCount: number } | null;
+  requirements: {
+    courses: CareerRequirement[];
+    certifications: CareerRequirement[];
+  };
+  pathway: { id: string; title: string; stepCount: number | null } | null;
 }
 
 export interface PathwayResource {

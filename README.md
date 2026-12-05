@@ -29,9 +29,9 @@ The store is created via `createCareersStore(repository)` so tests inject mocks.
 ## Temporary integrations (replace later)
 
 - API base URL: `EXPO_PUBLIC_API_BASE_URL` env var (default: temporary Render backend).
-- `src/features/onboarding/data/interestFieldMap.ts` — static interest→slug map.
-  Replace with the backend's fields endpoint when it ships.
-- Onboarding select options (qualification / years / internships) are display-only static lists.
+- Onboarding profile fields are persisted through `PATCH /api/v1/users/me`;
+  available education, experience, internship, skill, and field values come
+  from `/api/v1/onboarding/options` and `/api/v1/fields`.
 
 ## Dashboard
 
@@ -48,8 +48,17 @@ The store is created via `createCareersStore(repository)` so tests inject mocks.
 - The active pathway's `progress.nextStepId` opens its learning-step screen;
   if it is missing or does not identify a returned step, Continue opens the
   pathway details instead. Opening a step does not modify progress. Users
-  explicitly mark steps complete/not started, and explicitly activate another
-  saved pathway.
+  explicitly mark steps complete/not started using the pathway completion API.
+  Starting a pathway from career details or activating one from Saved sends
+  `PUT /api/v1/me/active-pathway`, refreshes the active-pathway cache, and opens
+  the Pathway tab.
+- The Pathway tab has My Pathway and Skill Check sections. My Pathway reads the
+  active pathway, its stages, resources and practice tasks; nullable stage
+  progress, descriptions, and quizzes in the pathway overview are handled
+  without failing the whole screen. Completion and checklist actions use the
+  authenticated pathway mutation endpoints. Skill Check loads available stage
+  quizzes and submits answer IDs without exposing correct answers until the
+  backend returns the result.
 - XP, streak, goals, projects, activity, trophies, and completed-lane totals do
   not currently have dashboard endpoints. Development uses deterministic
   fixtures for those sections; set `EXPO_PUBLIC_DASHBOARD_FIXTURE=existing` to
@@ -58,8 +67,40 @@ The store is created via `createCareersStore(repository)` so tests inject mocks.
 - The backend currently exposes no definition or metric for completed lanes.
   Lane totals therefore remain a development-only fixture value and must not be
   inferred from pathway steps.
-- Opportunities has no backend flow yet. The tab directs users back to career
-  discovery rather than presenting fabricated listings.
+- Opportunities load verified listings from `GET /api/v1/opportunities`, with
+  optional authentication for saved-state badges and filters for type, career,
+  search, pagination, and saved listings. Detail pages use
+  `GET /api/v1/opportunities/:id`; saving and removing a save use the
+  authenticated `PUT` and `DELETE /api/v1/opportunities/:id/save` endpoints.
+  Similar-role navigation filters by career and excludes the current listing.
+  Listing skill-match meters are shown when the list response includes skills;
+  the documented list example omits them, so the detail response is the source
+  for skill comparison.
+- Notifications load from `/api/v1/me/notifications`, with unread count,
+  mark-read actions, and per-category in-app/email preferences backed by the
+  authenticated notification endpoints. The inbox supports server cursor
+  pagination and All/Unread filters.
+
+## Profile and settings
+
+- The Home avatar opens the account hub. Profile details are loaded from the
+  authenticated `/api/v1/auth/me` response, with the active pathway read from
+  `/api/v1/me/dashboard`. Profile edits use `PATCH /api/v1/users/me`; skills
+  use the existing authenticated `/api/v1/me/skills` route.
+- Avatar uploads request a signed payload from
+  `POST /api/v1/media/avatar/signature`, upload directly to Cloudinary, and
+  save the returned URL to the profile. Password changes reuse the mobile
+  password-reset request and confirmation endpoints.
+- Email changes, data export, account deletion, and detailed role history are
+  not exposed by the supplied API contract. Profession is shown from the
+  current onboarding state but has no profile field for server persistence.
+  The app does not simulate unsupported operations.
+- The Account hub links to the feedback form (`POST /api/v1/feedback`), app
+  help/FAQs, and Terms and Privacy screens. The policies are drafts; the data
+  retention schedule and RiseVest business address still need confirmation.
+- Product analytics events are sent to PostHog only when the signed-in user
+  has enabled analytics. Automatic screen/touch capture is disabled. Sentry
+  error diagnostics are separate and may still be processed.
 
 ## Authentication
 

@@ -25,8 +25,15 @@ type Props = NativeStackScreenProps<RootStackParamList, "ForgotPassword">;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function ForgotPasswordScreen({ navigation }: Props) {
-  const { passwordResetEmail, setPasswordResetEmail, clearPasswordResetFlow } = useAuth();
-  const [email, setEmail] = useState(passwordResetEmail ?? "");
+  const {
+    state,
+    passwordResetEmail,
+    setPasswordResetEmail,
+    clearPasswordResetFlow,
+  } = useAuth();
+  const signedInEmail =
+    state.status === "authenticated" ? state.user.email : null;
+  const [email, setEmail] = useState(passwordResetEmail ?? signedInEmail ?? "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const submittingRef = useRef(false);

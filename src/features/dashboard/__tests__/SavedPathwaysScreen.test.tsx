@@ -35,6 +35,16 @@ const savedCareer: Career = {
   title: "Frontend Developer",
   shortDescription: "Build complete web applications, front to back.",
 };
+const pathway = (isActive: boolean): ReturnType<typeof useSavedPathways>["pathways"][number] => ({
+  career: {
+    id: savedCareer.id,
+    slug: savedCareer.slug,
+    title: savedCareer.title,
+    retired: false,
+  },
+  isActive,
+  progress: { completed: 2, total: 5, percentage: 40 },
+});
 
 function CareerDetailPlaceholder() {
   return <Text>Career details opened</Text>;
@@ -91,5 +101,78 @@ describe("SavedPathwaysScreen", () => {
     fireEvent.press(getByTestId("save-career-frontend"));
     await waitFor(() => expect(toggle).toHaveBeenCalledWith(savedCareer));
     expect(getByText("Frontend Developer")).toBeTruthy();
+  });
+
+  it("keeps active server progress alongside a locally saved career without duplicating it", () => {
+    mockUseSavedPathways.mockReturnValue({
+      pathways: [pathway(true)],
+      data: [pathway(true)],
+      status: "success",
+      fetchStatus: "idle",
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      errorMessage: null,
+      errorStatus: null,
+      updatedAt: Date.now(),
+      retry: jest.fn(),
+    });
+    const { getByText, queryByText, getAllByTestId } = renderScreen();
+
+    expect(getAllByTestId("career-card-frontend")).toHaveLength(1);
+    expect(getByText("2 of 5 steps · 40%")).toBeTruthy();
+    expect(getByText("Active")).toBeTruthy();
+    expect(queryByText("Make active pathway")).toBeNull();
+  });
+
+  it("keeps activation available for an inactive server pathway matching a local save", () => {
+    mockUseSavedPathways.mockReturnValue({
+      pathways: [pathway(false)],
+      data: [pathway(false)],
+      status: "success",
+      fetchStatus: "idle",
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      errorMessage: null,
+      errorStatus: null,
+      updatedAt: Date.now(),
+      retry: jest.fn(),
+    });
+    const { getByText, getAllByTestId } = renderScreen();
+
+    expect(getAllByTestId("career-card-frontend")).toHaveLength(1);
+    expect(getByText("2 of 5 steps · 40%")).toBeTruthy();
+    expect(getByText("Make active pathway")).toBeTruthy();
+  });
+
+  it("shows server-only pathway metadata without requiring a local bookmark", () => {
+    mockUseSavedCareers.mockReturnValue({
+      careers: [],
+      status: "success",
+      errorMessage: null,
+      mutationError: null,
+      isSaving: false,
+      load: jest.fn(),
+      toggle,
+    });
+    mockUseSavedPathways.mockReturnValue({
+      pathways: [pathway(false)],
+      data: [pathway(false)],
+      status: "success",
+      fetchStatus: "idle",
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      errorMessage: null,
+      errorStatus: null,
+      updatedAt: Date.now(),
+      retry: jest.fn(),
+    });
+    const { getByText, queryByTestId } = renderScreen();
+
+    expect(queryByTestId("career-card-frontend")).toBeNull();
+    expect(getByText("2 of 5 steps · 40%")).toBeTruthy();
+    expect(getByText("Make active pathway")).toBeTruthy();
   });
 });

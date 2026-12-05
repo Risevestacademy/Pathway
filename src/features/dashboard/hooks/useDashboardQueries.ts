@@ -40,11 +40,12 @@ interface QueryRecord<T> {
   snapshot: DashboardQuerySnapshot<T>;
   listeners: Set<() => void>;
   request: Promise<void> | null;
+  requestGeneration: number;
 }
 
 const activeRecords = new Map<string, QueryRecord<ActivePathwayResponseDto>>();
 const savedRecords = new Map<string, QueryRecord<SavedPathwayDto[]>>();
-const pathwayRecords = new Map<string, QueryRecord<PathwayMetadataDto>>();
+const pathwayRecords = new Map<string, QueryRecord<PathwayMetadataDto | null>>();
 const stepRecords = new Map<string, QueryRecord<PathwayStepDetailDto>>();
 
 function createRecord<T>(): QueryRecord<T> {
@@ -62,6 +63,7 @@ function createRecord<T>(): QueryRecord<T> {
     },
     listeners: new Set(),
     request: null,
+    requestGeneration: 0,
   };
 }
 
@@ -122,12 +124,13 @@ async function loadQuery<T>(
   fallback: string,
   force: boolean,
 ): Promise<void> {
-  if (record.request) return record.request;
+  if (record.request && !force) return record.request;
   const isFresh =
     record.snapshot.data !== null &&
     record.snapshot.updatedAt !== null &&
     Date.now() - record.snapshot.updatedAt < STALE_TIME_MS;
   if (!force && isFresh) return;
+  const generation = ++record.requestGeneration;
 
   publish(record, {
     status: record.snapshot.data === null ? "loading" : "success",
@@ -136,9 +139,10 @@ async function loadQuery<T>(
     errorStatus: null,
   });
 
-  record.request = (async () => {
+  const request = (async () => {
     try {
       const data = await fetcher();
+      if (record.requestGeneration !== generation) return;
       publish(record, {
         data,
         status: "success",
@@ -148,6 +152,7 @@ async function loadQuery<T>(
         updatedAt: Date.now(),
       });
     } catch (error) {
+      if (record.requestGeneration !== generation) return;
       const info = errorInfo(error, fallback);
       publish(record, {
         status: record.snapshot.data === null ? "error" : "success",
@@ -155,11 +160,17 @@ async function loadQuery<T>(
         ...info,
       });
     } finally {
-      record.request = null;
+      if (record.requestGeneration === generation) record.request = null;
     }
   })();
+  record.request = request;
 
-  return record.request;
+  return request;
+}
+
+function supersedeInFlightRequest<T>(record: QueryRecord<T>): void {
+  record.requestGeneration += 1;
+  record.request = null;
 }
 
 export function clearDashboardQueryCache(userId?: string): void {
@@ -198,6 +209,7 @@ export function updateDashboardActivePathwayCache(
   activePathway: ActivePathwayResponseDto,
 ): void {
   const record = getRecord(activeRecords, userId);
+  supersedeInFlightRequest(record);
   publish(record, {
     data: activePathway,
     status: "success",
@@ -212,17 +224,43 @@ export function updateDashboardStepCache(
   userId: string,
   stepId: string,
   status: StepProgressStatus,
-  progress: ActivePathwayProgressDto,
+  progress?: ActivePathwayProgressDto,
 ): void {
   const activeRecord = getRecord(activeRecords, userId);
+  supersedeInFlightRequest(activeRecord);
   const active = activeRecord.snapshot.data;
-  if (!active?.career) return;
+  if (!active?.career || !active.progress) return;
+
+  const previousStep = active.steps.find((step) => step.id === stepId);
+  const wasComplete = previousStep?.status === "COMPLETED";
+  const isComplete = status === "COMPLETED";
+  const completedDelta = Number(isComplete) - Number(wasComplete);
+  const nextProgress =
+    progress ??
+    {
+      ...active.progress,
+      completed: Math.max(
+        0,
+        Math.min(active.progress.total, active.progress.completed + completedDelta),
+      ),
+      percentage:
+        active.progress.total > 0
+          ? Math.round(
+              (Math.max(
+                0,
+                Math.min(active.progress.total, active.progress.completed + completedDelta),
+              ) /
+                active.progress.total) *
+                100,
+            )
+          : 0,
+    };
 
   const stepStatus: ActivePathwayStepStatus =
     status === "COMPLETED" ? "COMPLETED" : "NOT_STARTED";
   const updatedActive = {
     ...active,
-    progress,
+    progress: nextProgress,
     steps: active.steps.map((step) =>
       step.id === stepId
         ? { ...step, status: stepStatus }
@@ -239,6 +277,7 @@ export function updateDashboardStepCache(
   });
 
   const savedRecord = getRecord(savedRecords, userId);
+  supersedeInFlightRequest(savedRecord);
   const saved = savedRecord.snapshot.data;
   if (!saved) return;
   publish(savedRecord, {
@@ -247,9 +286,9 @@ export function updateDashboardStepCache(
         ? {
             ...pathway,
             progress: {
-              completed: progress.completed,
-              total: progress.total,
-              percentage: progress.percentage,
+              completed: nextProgress.completed,
+              total: nextProgress.total,
+              percentage: nextProgress.percentage,
             },
           }
         : pathway,
@@ -268,6 +307,7 @@ export function updateDashboardStartingPointCache(
   progress: ActivePathwayProgressDto,
 ): void {
   const activeRecord = getRecord(activeRecords, userId);
+  supersedeInFlightRequest(activeRecord);
   const active = activeRecord.snapshot.data;
   if (active?.career?.id === careerId) {
     publish(activeRecord, {
@@ -281,6 +321,7 @@ export function updateDashboardStartingPointCache(
   }
 
   const savedRecord = getRecord(savedRecords, userId);
+  supersedeInFlightRequest(savedRecord);
   const saved = savedRecord.snapshot.data;
   if (!saved) return;
   publish(savedRecord, {
@@ -365,17 +406,8 @@ export function useSavedPathways(userId = "anonymous") {
 
 export function usePathwayDetails(pathwayId: string | null) {
   const fetcher = useCallback(
-    () => {
-      if (!pathwayId) {
-        return Promise.resolve({
-          id: "",
-          careerId: "",
-          title: "",
-          description: null,
-          stepCount: 0,
-          steps: [],
-        });
-      }
+    (): Promise<PathwayMetadataDto | null> => {
+      if (!pathwayId) return Promise.resolve(null);
       return dashboardApi.getPathwayDetails(pathwayId);
     },
     [pathwayId],

@@ -49,6 +49,26 @@ const apiMock = (CareersApi as unknown as jest.Mock).mock.results[0].value as {
 };
 const mockApi = () => apiMock;
 
+function catalogueResponse(items: object[] = []) {
+  return {
+    totals: { pathways: items.length, topics: 0, resources: 0 },
+    items,
+  };
+}
+
+function careerItem(id: string, slug: string, title: string, description: string) {
+  return {
+    id,
+    slug,
+    title,
+    description,
+    iconKey: "career",
+    targetLevels: ["RECENT_GRAD"],
+    topicCount: 0,
+    resourceCount: 0,
+  };
+}
+
 const Stack = createNativeStackNavigator();
 
 function renderScreen(showFiltered = false) {
@@ -84,14 +104,11 @@ describe("CatalogueScreen", () => {
   });
 
   it("shows a skeleton while loading, then the career list", async () => {
-    mockApi().listCareers.mockResolvedValue([
-      {
-        id: "1",
-        slug: "frontend-developer",
-        title: "Frontend Developer",
-        shortDescription: "Builds UIs.",
-      },
-    ]);
+    mockApi().listCareers.mockResolvedValue(
+      catalogueResponse([
+        careerItem("1", "frontend-developer", "Frontend Developer", "Builds UIs."),
+      ]),
+    );
     const { getByTestId, queryByTestId, getByText, queryByTestId: query } = renderScreen();
     await waitFor(() => expect(getByText("Frontend Developer")).toBeTruthy());
     expect(queryByTestId("catalogue-skeleton")).toBeNull();
@@ -100,7 +117,9 @@ describe("CatalogueScreen", () => {
   });
 
   it("shows the error state with retry, then recovers", async () => {
-    mockApi().listCareers.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce([]);
+    mockApi().listCareers
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce(catalogueResponse());
     const { getByText, getByTestId } = renderScreen();
     await waitFor(() => expect(getByText("We couldn't load careers")).toBeTruthy());
     fireEvent.press(getByTestId("retry-button"));
@@ -108,7 +127,7 @@ describe("CatalogueScreen", () => {
   });
 
   it("filtered-to-zero shows No careers match your filters with Clear filters", async () => {
-    mockApi().listCareers.mockResolvedValue([]);
+    mockApi().listCareers.mockResolvedValue(catalogueResponse());
     useOnboardingStore.setState({ interests: ["marine biology"] });
     const { getByText, getByTestId } = renderScreen(true);
     await waitFor(() => expect(getByText("No careers match your filters")).toBeTruthy());
@@ -117,40 +136,34 @@ describe("CatalogueScreen", () => {
   });
 
   it("genuinely empty catalogue shows No careers available yet (no clear action)", async () => {
-    mockApi().listCareers.mockResolvedValue([]);
+    mockApi().listCareers.mockResolvedValue(catalogueResponse());
     const { getByText, queryByTestId } = renderScreen();
     await waitFor(() => expect(getByText("No careers available yet")).toBeTruthy());
     expect(queryByTestId("clear-filters-button")).toBeNull();
   });
 
   it("compares exactly two selected careers and shows their details", async () => {
-    mockApi().listCareers.mockResolvedValue([
-      {
-        id: "frontend",
-        slug: "frontend",
-        title: "Frontend Developer",
-        shortDescription: "Builds interfaces.",
-      },
-      {
-        id: "backend",
-        slug: "backend",
-        title: "Backend Developer",
-        shortDescription: "Builds services.",
-      },
-      { id: "ux", slug: "ux", title: "UX Designer", shortDescription: "Designs experiences." },
-    ]);
+    mockApi().listCareers.mockResolvedValue(
+      catalogueResponse([
+        careerItem("frontend", "frontend", "Frontend Developer", "Builds interfaces."),
+        careerItem("backend", "backend", "Backend Developer", "Builds services."),
+        careerItem("ux", "ux", "UX Designer", "Designs experiences."),
+      ]),
+    );
     mockApi().getCareer.mockImplementation(async (id: string) => ({
-      id,
-      slug: id,
-      title: id === "frontend" ? "Frontend Developer" : "Backend Developer",
-      description: "A career description.",
-      roleSummary: "Builds useful products.",
-      exampleActivities: [],
-      field: null,
-      targetLevels: [],
-      skills: [{ id: `${id}-skill`, name: `${id} skill` }],
-      outlook: [],
-      pathway: { id: `${id}-roadmap`, title: "Roadmap", stepCount: 7 },
+      pathwayId: `${id}-roadmap`,
+      overview: {
+        title: id === "frontend" ? "Frontend Developer" : "Backend Developer",
+        description: "A career description.",
+        roleSummary: "Builds useful products.",
+        exampleActivities: [],
+        imageUrl: null,
+        skills: [{ id: `${id}-skill`, name: `${id} skill` }],
+        topicCount: 0,
+        resourceCount: 0,
+      },
+      projection: [],
+      requirements: { courses: [], certifications: [] },
     }));
 
     const { getByText, getByTestId } = renderScreen();
@@ -172,14 +185,11 @@ describe("CatalogueScreen", () => {
   });
 
   it("saves and unsaves a career from its Discover card", async () => {
-    mockApi().listCareers.mockResolvedValue([
-      {
-        id: "frontend",
-        slug: "frontend",
-        title: "Frontend Developer",
-        shortDescription: "Builds interfaces.",
-      },
-    ]);
+    mockApi().listCareers.mockResolvedValue(
+      catalogueResponse([
+        careerItem("frontend", "frontend", "Frontend Developer", "Builds interfaces."),
+      ]),
+    );
 
     const { getByTestId } = renderScreen();
     await waitFor(() => {

@@ -1,16 +1,18 @@
-import React from "react";
+import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { usePostHog } from "posthog-react-native";
 import { ScreenContainer } from "@shared/components/ScreenContainer";
 import { PrimaryButton } from "@shared/components/PrimaryButton";
 import { colors, spacing, typography } from "@shared/design-system/tokens";
+import { usePathwayAnalytics } from "@shared/analytics/usePathwayAnalytics";
 import OnboardIcon from "@app/assets/icons/onboard.svg";
 import type { CareerLevel } from "@shared/types/domain";
 import type { RootStackParamList } from "@app/navigation/types";
 import { useOnboardingStore } from "../store/onboardingStore";
 import { canContinueFromStep1 } from "../validation";
 import { CareerLevelCard } from "../components/CareerLevelCard";
+import { useAuth } from "@features/auth/context/AuthContext";
+import { profileApi } from "@features/profile/api/profileApi";
 
 type Props = NativeStackScreenProps<RootStackParamList, "CareerLevel">;
 
@@ -41,14 +43,31 @@ const LEVEL_OPTIONS: {
 ];
 
 export function CareerLevelScreen({ navigation }: Props) {
-  const posthog = usePostHog();
+  const analytics = usePathwayAnalytics();
+  const { updateUser } = useAuth();
   const level = useOnboardingStore((s) => s.level);
   const selectLevel = useOnboardingStore((s) => s.selectLevel);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const canContinue = canContinueFromStep1(level);
 
   const handleLevelSelect = (selectedLevel: CareerLevel) => {
     selectLevel(selectedLevel);
-    posthog.capture("career_level_selected", { career_level: selectedLevel });
+    analytics.capture("career_level_selected", { career_level: selectedLevel });
+  };
+
+  const continueOnboarding = async () => {
+    if (!level || saving) return;
+    setSaving(true);
+    setErrorMessage(null);
+    try {
+      updateUser(await profileApi.updateProfile({ careerStage: level }));
+      navigation.navigate("AboutYou");
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -79,9 +98,15 @@ export function CareerLevelScreen({ navigation }: Props) {
         <PrimaryButton
           title="Next"
           testID="continue-button"
-          disabled={!canContinue}
-          onPress={() => navigation.navigate("AboutYou")}
+          disabled={!canContinue || saving}
+          loading={saving}
+          onPress={() => void continueOnboarding()}
         />
+        {errorMessage ? (
+          <Text accessibilityRole="alert" style={styles.error}>
+            We couldn't save your career level. {errorMessage}
+          </Text>
+        ) : null}
       </View>
     </ScreenContainer>
   );
@@ -95,4 +120,5 @@ const styles = StyleSheet.create({
   subtitle: { ...typography.caption, color: colors.textSecondary, marginBottom: spacing.xxl },
   options: { marginBottom: spacing.xl },
   footer: { marginTop: "auto", paddingTop: spacing.xl },
+  error: { ...typography.caption, color: colors.danger, marginTop: spacing.sm },
 });

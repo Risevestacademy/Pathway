@@ -22,6 +22,7 @@ import { useSavedPathways } from "../hooks/useDashboardQueries";
 import { activatePathway } from "../api/dashboardMutations";
 import { ApiRequestError } from "@shared/api/client";
 import { SkillCheckScreen } from "@features/careers/screens/SkillCheckScreen";
+import { OpportunitiesScreen } from "./OpportunitiesScreen";
 import { useSavedCareers } from "@features/careers/store/savedCareersStore";
 import { CareerCard } from "@features/careers/components/CareerCard";
 import type { Career } from "@features/careers/types";
@@ -34,25 +35,8 @@ export function PathwayTabScreen({ navigation }: PathwayProps) {
   return <SkillCheckScreen navigation={navigation} />;
 }
 
-export function OpportunitiesTabScreen({ navigation }: OpportunitiesProps) {
-  return (
-    <DashboardScreenFrame
-      activeTab="Opportunities"
-      onSelectTab={(tab) => navigateToDashboardTab(navigation, tab)}
-    >
-      <View style={[styles.content, styles.centered]}>
-        <EmptyState
-          icon="briefcase-outline"
-          title="Opportunities are coming soon"
-          message="Explore career paths while we prepare opportunities for you."
-        />
-        <PrimaryButton
-          title="Explore careers"
-          onPress={() => navigation.navigate("Catalogue", { showFiltered: true })}
-        />
-      </View>
-    </DashboardScreenFrame>
-  );
+export function OpportunitiesTabScreen({ navigation, route }: OpportunitiesProps) {
+  return <OpportunitiesScreen navigation={navigation} route={route} />;
 }
 
 export function SavedPathwaysScreen({ navigation }: SavedProps) {
@@ -63,6 +47,9 @@ export function SavedPathwaysScreen({ navigation }: SavedProps) {
   const [activatingCareerId, setActivatingCareerId] = React.useState<string | null>(null);
   const [activationError, setActivationError] = React.useState<string | null>(null);
   const savedCareerIds = new Set(savedCareers.careers.map((career) => career.id));
+  const pathwaysByCareerId = new Map(
+    query.pathways.map((pathway) => [pathway.career.id, pathway] as const),
+  );
   const serverPathways = query.pathways.filter((pathway) => !savedCareerIds.has(pathway.career.id));
   const hasSavedCareers = savedCareers.careers.length > 0 || serverPathways.length > 0;
   const toggleSavedCareer = (career: Career) => {
@@ -136,15 +123,46 @@ export function SavedPathwaysScreen({ navigation }: SavedProps) {
         {hasSavedCareers ? (
           <View style={styles.savedList}>
             {savedCareers.careers.map((career) => (
-              <CareerCard
-                key={career.id}
-                career={career}
-                fitLabel="beginner"
-                onPress={() => navigation.navigate("CareerDetail", { careerId: career.id })}
-                isSaved
-                onToggleSave={() => toggleSavedCareer(career)}
-                saveDisabled={savedCareers.isSaving}
-              />
+              <View key={career.id}>
+                <CareerCard
+                  career={career}
+                  fitLabel="beginner"
+                  onPress={() => navigation.navigate("CareerDetail", { careerId: career.id })}
+                  isSaved
+                  onToggleSave={() => toggleSavedCareer(career)}
+                  saveDisabled={savedCareers.isSaving}
+                />
+                {pathwaysByCareerId.has(career.id) ? (
+                  <Card>
+                    <View style={styles.savedHeader}>
+                      <Text style={styles.progressText}>
+                        {pathwaysByCareerId.get(career.id)!.progress.completed} of{" "}
+                        {pathwaysByCareerId.get(career.id)!.progress.total} steps ·{" "}
+                        {Math.round(
+                          Math.max(
+                            0,
+                            Math.min(100, pathwaysByCareerId.get(career.id)!.progress.percentage),
+                          ),
+                        )}%
+                      </Text>
+                      {pathwaysByCareerId.get(career.id)!.isActive ? (
+                        <Text style={styles.activeBadge}>Active</Text>
+                      ) : null}
+                    </View>
+                    {!pathwaysByCareerId.get(career.id)!.isActive ? (
+                      <PrimaryButton
+                        title={
+                          activatingCareerId === career.id
+                            ? "Activating…"
+                            : "Make active pathway"
+                        }
+                        disabled={activatingCareerId !== null}
+                        onPress={() => void setActive(career.id)}
+                      />
+                    ) : null}
+                  </Card>
+                ) : null}
+              </View>
             ))}
             {serverPathways.map((pathway) => (
               <Pressable

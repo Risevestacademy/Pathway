@@ -7,11 +7,13 @@ import type {
   ActivePathwayStepStatus,
   ActivePathwaySummaryDto,
   PathwayMetadataDto,
+  PathwayStageDto,
+  PathwayStageProgressDto,
+  PathwayStepResourceOverviewDto,
+  PathwayStepTaskOverviewDto,
   PathwayStepDetailDto,
   SavedPathwayDto,
   StartingPointResponseDto,
-  StepProgressStatus,
-  StepStatusResponseDto,
 } from "../types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -157,42 +159,183 @@ function parseSavedPathways(value: unknown): SavedPathwayDto[] {
   });
 }
 
+function parsePathwayStageProgress(value: unknown): PathwayStageProgressDto | null {
+  if (value === null) return null;
+  if (
+    !isRecord(value) ||
+    typeof value.completed !== "number" ||
+    typeof value.total !== "number" ||
+    typeof value.percentage !== "number"
+  ) {
+    return invalidResponse();
+  }
+  return {
+    completed: value.completed,
+    total: value.total,
+    percentage: value.percentage,
+  };
+}
+
+function parseStageQuiz(value: unknown): { status: string } | null {
+  if (value === null) return null;
+  if (!isRecord(value) || typeof value.status !== "string") return invalidResponse();
+  return { status: value.status };
+}
+
 function parsePathwayMetadata(value: unknown): PathwayMetadataDto {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
-    typeof value.careerId !== "string" ||
-    typeof value.title !== "string" ||
-    (value.description !== null && typeof value.description !== "string") ||
-    typeof value.stepCount !== "number" ||
-    !Array.isArray(value.steps)
+    !isRecord(value.career) ||
+    typeof value.career.id !== "string" ||
+    typeof value.career.title !== "string" ||
+    (value.career.description !== null && typeof value.career.description !== "string") ||
+    typeof value.career.retired !== "boolean" ||
+    typeof value.career.stageCount !== "number" ||
+    typeof value.career.stepCount !== "number" ||
+    typeof value.career.resourceCount !== "number" ||
+    !Array.isArray(value.stages)
   ) {
     return invalidResponse();
   }
-  const steps = value.steps.map((step) => {
+  const stages = value.stages.map((stage): PathwayStageDto => {
     if (
-      !isRecord(step) ||
-      typeof step.id !== "string" ||
-      typeof step.title !== "string" ||
-      typeof step.order !== "number" ||
-      (step.description !== null && typeof step.description !== "string")
+      !isRecord(stage) ||
+      typeof stage.id !== "string" ||
+      typeof stage.title !== "string" ||
+      typeof stage.order !== "number" ||
+      (stage.description !== null && typeof stage.description !== "string") ||
+      !Array.isArray(stage.steps)
     ) {
       return invalidResponse();
     }
+    const progress = parsePathwayStageProgress(stage.progress);
+    const quiz = parseStageQuiz(stage.quiz);
+    const steps = stage.steps.map((step): PathwayStageDto["steps"][number] => {
+      if (
+        !isRecord(step) ||
+        typeof step.id !== "string" ||
+        typeof step.title !== "string" ||
+        typeof step.order !== "number" ||
+        (step.status !== null &&
+          !["NOT_STARTED", "IN_PROGRESS", "COMPLETED"].includes(String(step.status))) ||
+        (step.description !== null && typeof step.description !== "string") ||
+        !Array.isArray(step.skills) ||
+        !step.skills.every((skill) => typeof skill === "string") ||
+        (step.expectedActivity !== null && typeof step.expectedActivity !== "string") ||
+        (step.careerReadiness !== null && typeof step.careerReadiness !== "string") ||
+        (step.resources !== undefined && !Array.isArray(step.resources)) ||
+        (step.tasks !== undefined && !Array.isArray(step.tasks))
+      ) {
+        return invalidResponse();
+      }
+      return {
+        id: step.id,
+        title: step.title,
+        order: step.order,
+        status: step.status as ActivePathwayStepStatus | null,
+        description: step.description,
+        skills: step.skills as string[],
+        expectedActivity: step.expectedActivity,
+        careerReadiness: step.careerReadiness,
+        resources: (step.resources ?? []).map(parseStepResourceOverview),
+        tasks: (step.tasks ?? []).map(parseStepTaskOverview),
+      };
+    });
     return {
-      id: step.id,
-      title: step.title,
-      order: step.order,
-      description: step.description,
+      id: stage.id,
+      title: stage.title,
+      order: stage.order,
+      description: stage.description,
+      progress,
+      quiz,
+      steps,
     };
   });
+  let progress: PathwayMetadataDto["progress"] = null;
+  if (value.progress !== null) {
+    if (
+      !isRecord(value.progress) ||
+      typeof value.progress.completed !== "number" ||
+      typeof value.progress.total !== "number" ||
+      typeof value.progress.percentage !== "number" ||
+      (value.progress.nextStepId !== null && typeof value.progress.nextStepId !== "string") ||
+      typeof value.progress.selfReported !== "boolean"
+    ) {
+      return invalidResponse();
+    }
+    progress = {
+      completed: value.progress.completed,
+      total: value.progress.total,
+      percentage: value.progress.percentage,
+      nextStepId: value.progress.nextStepId,
+      selfReported: value.progress.selfReported,
+    };
+  }
   return {
     id: value.id,
-    careerId: value.careerId,
+    career: {
+      id: value.career.id,
+      title: value.career.title,
+      description: value.career.description,
+      retired: value.career.retired,
+      stageCount: value.career.stageCount,
+      stepCount: value.career.stepCount,
+      resourceCount: value.career.resourceCount,
+    },
+    progress,
+    stages,
+  };
+}
+
+function parseStepResourceOverview(value: unknown): PathwayStepResourceOverviewDto {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    typeof value.title !== "string" ||
+    (value.url !== null && typeof value.url !== "string") ||
+    (value.type !== null && typeof value.type !== "string") ||
+    (value.costStatus !== null && typeof value.costStatus !== "string") ||
+    (value.estimatedWeeks !== null && typeof value.estimatedWeeks !== "number") ||
+    (value.provider !== null && typeof value.provider !== "string")
+  ) {
+    return invalidResponse();
+  }
+  return {
+    id: value.id,
     title: value.title,
-    description: value.description,
-    stepCount: value.stepCount,
-    steps,
+    url: value.url,
+    type: value.type,
+    costStatus: value.costStatus,
+    estimatedWeeks: value.estimatedWeeks,
+    provider: value.provider,
+  };
+}
+
+function parseStepTaskOverview(value: unknown): PathwayStepTaskOverviewDto {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    typeof value.title !== "string" ||
+    typeof value.goal !== "string" ||
+    (value.estimatedWeeks !== null && typeof value.estimatedWeeks !== "number") ||
+    !Array.isArray(value.whatToMake) ||
+    !value.whatToMake.every((item) => typeof item === "string") ||
+    !Array.isArray(value.hints) ||
+    !value.hints.every((item) => typeof item === "string") ||
+    !Array.isArray(value.checklist) ||
+    !value.checklist.every((item) => typeof item === "string")
+  ) {
+    return invalidResponse();
+  }
+  return {
+    id: value.id,
+    title: value.title,
+    goal: value.goal,
+    estimatedWeeks: value.estimatedWeeks,
+    whatToMake: value.whatToMake,
+    hints: value.hints,
+    checklist: value.checklist,
   };
 }
 
@@ -229,13 +372,10 @@ function parsePathwayStep(value: unknown): PathwayStepDetailDto {
       typeof resource.title !== "string" ||
       (resource.description !== null && typeof resource.description !== "string") ||
       typeof resource.url !== "string" ||
-      !["COURSE", "CERTIFICATION", "ARTICLE", "VIDEO", "BOOK"].includes(
-        String(resource.type),
-      ) ||
+      !["COURSE", "CERTIFICATION", "ARTICLE", "VIDEO", "BOOK"].includes(String(resource.type)) ||
       typeof resource.provider !== "string" ||
       !["FREE", "PAID", "UNKNOWN"].includes(String(resource.costStatus)) ||
-      (resource.certificationCost !== null &&
-        typeof resource.certificationCost !== "string") ||
+      (resource.certificationCost !== null && typeof resource.certificationCost !== "string") ||
       typeof resource.curationRationale !== "string" ||
       typeof resource.lastCheckedDate !== "string"
     ) {
@@ -248,8 +388,7 @@ function parsePathwayStep(value: unknown): PathwayStepDetailDto {
       url: resource.url,
       type: resource.type as PathwayStepDetailDto["resources"][number]["type"],
       provider: resource.provider,
-      costStatus:
-        resource.costStatus as PathwayStepDetailDto["resources"][number]["costStatus"],
+      costStatus: resource.costStatus as PathwayStepDetailDto["resources"][number]["costStatus"],
       certificationCost: resource.certificationCost,
       curationRationale: resource.curationRationale,
       lastCheckedDate: resource.lastCheckedDate,
@@ -268,23 +407,6 @@ function parsePathwayStep(value: unknown): PathwayStepDetailDto {
     order: value.order,
     skills: parseSkills(value.skills),
     resources,
-  };
-}
-
-function parseStepStatusResponse(value: unknown): StepStatusResponseDto {
-  if (
-    !isRecord(value) ||
-    typeof value.stepId !== "string" ||
-    (value.status !== "COMPLETED" && value.status !== "NOT_STARTED")
-  ) {
-    return invalidResponse();
-  }
-  const progress = parseProgress(value.progress);
-  if (!progress) return invalidResponse();
-  return {
-    stepId: value.stepId,
-    status: value.status,
-    progress,
   };
 }
 
@@ -329,20 +451,10 @@ export class DashboardApi {
     return parseActivePathway(response);
   }
 
-  async setStepStatus(
-    stepId: string,
-    status: StepProgressStatus,
-  ): Promise<StepStatusResponseDto> {
-    const response = await apiRequest<unknown>(
-      `/api/v1/me/pathway-steps/${encodeURIComponent(stepId)}`,
-      { method: "PUT", requiresAuth: true, body: { status } },
-    );
-    return parseStepStatusResponse(response);
-  }
-
   async getPathwayDetails(pathwayId: string): Promise<PathwayMetadataDto> {
     const response = await apiRequest<unknown>(
       `/api/v1/pathways/${encodeURIComponent(pathwayId)}`,
+      { requiresAuth: true },
     );
     return parsePathwayMetadata(response);
   }
@@ -350,6 +462,7 @@ export class DashboardApi {
   async getStepDetails(stepId: string): Promise<PathwayStepDetailDto> {
     const response = await apiRequest<unknown>(
       `/api/v1/pathway-steps/${encodeURIComponent(stepId)}`,
+      { requiresAuth: true },
     );
     return parsePathwayStep(response);
   }

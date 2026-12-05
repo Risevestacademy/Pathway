@@ -154,45 +154,150 @@ describe("DashboardApi", () => {
     );
   });
 
-  it("marks steps using the user's explicit status action", async () => {
+  it("accepts nullable pathway fields documented by the backend", async () => {
     fetchMock.mockResolvedValue(
       response({
-        stepId: "step-1",
-        status: "COMPLETED",
-        progress: {
-          completed: 1,
-          total: 3,
-          percentage: 33,
-          nextStepId: "step-2",
-          selfReported: true,
-          startStepId: null,
+        id: "pathway-1",
+        career: {
+          id: "career-1",
+          title: "Frontend Developer",
+          description: null,
+          retired: false,
+          stageCount: 1,
+          stepCount: 1,
+          resourceCount: 0,
         },
+        progress: null,
+        stages: [
+          {
+            id: "stage-1",
+            title: "Foundations",
+            order: 1,
+            description: null,
+            progress: null,
+            quiz: null,
+            steps: [
+              {
+                id: "step-1",
+                title: "Semantic HTML",
+                order: 1,
+                status: null,
+                description: null,
+                skills: [],
+                expectedActivity: null,
+                careerReadiness: null,
+                resources: [],
+                tasks: [],
+              },
+            ],
+          },
+        ],
       }),
     );
-    await dashboardApi.setStepStatus("step-1", "COMPLETED");
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/v1/me/pathway-steps/step-1"),
-      expect.objectContaining({
-        method: "PUT",
-        body: JSON.stringify({ status: "COMPLETED" }),
-      }),
-    );
+
+    await expect(dashboardApi.getPathwayDetails("pathway-1")).resolves.toMatchObject({
+      career: { description: null },
+      progress: null,
+      stages: [
+        {
+          description: null,
+          progress: null,
+          quiz: null,
+          steps: [
+            {
+              status: null,
+              description: null,
+              expectedActivity: null,
+              careerReadiness: null,
+            },
+          ],
+        },
+      ],
+    });
   });
 
   it("loads pathway metadata and detailed learning resources from their read endpoints", async () => {
     fetchMock.mockResolvedValueOnce(
       response({
         id: "pathway-1",
-        careerId: "career-1",
-        title: "Frontend Pathway",
-        description: null,
-        stepCount: 1,
-        steps: [{ id: "step-1", title: "Semantic HTML", order: 1, description: null }],
+        career: {
+          id: "career-1",
+          title: "Frontend Developer",
+          description: "Build web applications.",
+          retired: false,
+          stageCount: 1,
+          stepCount: 1,
+          resourceCount: 1,
+        },
+        progress: {
+          completed: 0,
+          total: 1,
+          percentage: 0,
+          nextStepId: "step-1",
+          selfReported: true,
+        },
+        stages: [
+          {
+            id: "stage-1",
+            title: "Foundations",
+            order: 1,
+            description: "Start with the basics.",
+            progress: { completed: 0, total: 1, percentage: 0 },
+            quiz: { status: "NOT_TAKEN" },
+            steps: [
+              {
+                id: "step-1",
+                title: "Semantic HTML",
+                order: 1,
+                status: "NOT_STARTED",
+                description: "Structure a page.",
+                skills: ["HTML"],
+                expectedActivity: "Build a page.",
+                careerReadiness: "Create a semantic page.",
+                resources: [
+                  {
+                    id: "resource-1",
+                    title: "HTML Basics",
+                    url: "https://example.com/html",
+                    type: "COURSE",
+                    costStatus: "FREE",
+                    estimatedWeeks: 2,
+                    provider: "Example Academy",
+                  },
+                ],
+                tasks: [
+                  {
+                    id: "task-1",
+                    title: "Build a page",
+                    goal: "Use semantic tags.",
+                    estimatedWeeks: 1,
+                    whatToMake: ["A webpage"],
+                    hints: ["Use main"],
+                    checklist: ["Add a main element"],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
       }),
     );
     await expect(dashboardApi.getPathwayDetails("pathway-1")).resolves.toMatchObject({
       id: "pathway-1",
-      steps: [{ id: "step-1", title: "Semantic HTML" }],
+      career: { id: "career-1", title: "Frontend Developer" },
+      stages: [
+        {
+          id: "stage-1",
+          steps: [
+            {
+              id: "step-1",
+              title: "Semantic HTML",
+              resources: [{ id: "resource-1", provider: "Example Academy" }],
+              tasks: [{ id: "task-1", title: "Build a page" }],
+            },
+          ],
+        },
+      ],
     });
     fetchMock.mockResolvedValueOnce(
       response({

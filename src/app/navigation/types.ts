@@ -13,8 +13,20 @@ export type RootStackParamList = {
   CareerLevel: undefined;
   AboutYou: undefined;
   Home: undefined;
+  Account: undefined;
+  Profile: undefined;
+  ProfileEdit: {
+    section: "name" | "education" | "experience" | "skills" | "interests";
+  };
+  ProfileSettings: undefined;
+  Feedback: undefined;
+  HelpFAQ: undefined;
+  TermsPrivacy: undefined;
+  Notifications: undefined;
+  NotificationSettings: undefined;
   PathwayTab: undefined;
-  Opportunities: undefined;
+  Opportunities: { careerId?: string; excludeId?: string } | undefined;
+  OpportunityDetail: { opportunityId: string; isSaved?: boolean };
   Saved: undefined;
   LearningStep: { stepId: string };
   /** showFiltered=true means "Show my careers" (apply onboarding interest tags) */

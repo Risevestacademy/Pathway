@@ -2,9 +2,24 @@ export type AuthUser = {
   id: string;
   email: string;
   role: string;
-  fullName: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  fullName: string | null;
   emailVerified: boolean;
   createdAt: string;
+  avatarUrl?: string | null;
+  careerStage?: string | null;
+  educationLevel?: string | null;
+  institution?: string | null;
+  yearFinished?: number | null;
+  courseOfStudy?: string | null;
+  internshipCount?: string | null;
+  experienceYears?: string | null;
+  learningGoals?: string[];
+  weeklyTimeCommitment?: string | null;
+  analyticsEnabled?: boolean;
+  skills?: { id: string; name: string }[];
+  careerInterests?: { id: string; name: string; slug: string }[];
 };
 
 export type AuthSessionResponse = {
@@ -19,7 +34,8 @@ export type RefreshResponse = {
 };
 
 export type RegisterRequest = {
-  fullName: string;
+  firstName: string;
+  lastName: string;
   email: string;
   password: string;
 };

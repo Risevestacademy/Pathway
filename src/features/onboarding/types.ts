@@ -1,5 +1,5 @@
 export interface AboutYouAnswers {
-  /** Display-only values; not sent to any API for the demo. */
+  /** Answers are held locally during onboarding and persisted when the user continues. */
   profession: string | null;
   highestQualification: string | null;
   fieldOfStudy: string | null;

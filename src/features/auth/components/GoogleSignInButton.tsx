@@ -53,8 +53,16 @@ export function GoogleSignInButton({
         );
       } else if (error instanceof ApiRequestError && error.kind === "network") {
         setErrorMessage("Unable to connect. Check your internet connection and try again.");
-      } else if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) {
-        setErrorMessage("Google couldn't verify your sign-in. Please try again.");
+      } else if (error instanceof ApiRequestError) {
+        if (__DEV__) {
+          console.error("Google token exchange failed.", {
+            status: error.status,
+            kind: error.kind,
+          });
+        }
+        setErrorMessage(
+          `Google sign-in couldn't be completed by the server (HTTP ${error.status}).`,
+        );
       } else {
         setErrorMessage("We couldn't sign in with Google. Please try again.");
       }

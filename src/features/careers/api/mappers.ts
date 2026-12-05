@@ -1,8 +1,7 @@
-import type { CareerLevel } from "@shared/types/domain";
 import type {
   Career,
   CareerDetail,
-  CareerField,
+  CareerRequirement,
   OutlookEntry,
   Pathway,
   PathwayResource,
@@ -12,20 +11,20 @@ import type {
 import type {
   CareerDetailDto,
   CareerListItemDto,
+  CareerRequirementDto,
+  ProjectionDto,
   PathwayDto,
   PathwayResourceDto,
   PathwayStepDto,
   SkillDto,
 } from "./dtos";
 
-const VALID_LEVELS: CareerLevel[] = ["STUDENT", "RECENT_GRAD", "EARLY_CAREER"];
-
 export function toCareer(dto: CareerListItemDto): Career {
   return {
     id: dto.id,
     slug: dto.slug,
     title: dto.title,
-    shortDescription: dto.shortDescription ?? "",
+    shortDescription: dto.description,
   };
 }
 
@@ -33,43 +32,71 @@ function toSkill(dto: SkillDto): Skill {
   return { id: dto.id, name: dto.name };
 }
 
-function toField(field: { name: string; slug: string } | null | undefined): CareerField | null {
-  return field ? { name: field.name, slug: field.slug } : null;
+function toNullableNumber(value: number | string | null): number | null {
+  if (value === null) return null;
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function toOutlookEntry(dto: import("./dtos").OutlookDto): OutlookEntry {
+export function toOutlookEntry(dto: ProjectionDto): OutlookEntry {
   return {
     id: dto.id,
     type: dto.type,
-    geography: dto.geography ?? null,
-    source: dto.source ?? null,
-    period: dto.period ?? null,
-    median: dto.median ?? null,
-    percentile25: dto.percentile25 ?? null,
-    percentile75: dto.percentile75 ?? null,
-    currency: dto.currency ?? null,
-    payPeriod: dto.payPeriod ?? null,
-    grossOrNet: dto.grossOrNet ?? null,
-    growthPercent: dto.growthPercent ?? null,
-    demandLevel: dto.demandLevel ?? null,
+    geography: dto.geography,
+    source: dto.sourceId,
+    period: dto.period,
+    median: toNullableNumber(dto.median),
+    percentile25: toNullableNumber(dto.percentile25),
+    percentile75: toNullableNumber(dto.percentile75),
+    currency: dto.currency,
+    payPeriod: dto.payPeriod,
+    grossOrNet: dto.grossOrNet,
+    growthPercent: toNullableNumber(dto.growthPercent),
+    demandLevel: dto.demandLevel,
   };
 }
 
-export function toCareerDetail(dto: CareerDetailDto): CareerDetail {
+function toRequirement(dto: CareerRequirementDto): CareerRequirement {
   return {
     id: dto.id,
-    slug: dto.slug,
     title: dto.title,
-    description: dto.description ?? null,
-    roleSummary: dto.roleSummary ?? null,
-    exampleActivities: dto.exampleActivities ?? [],
-    field: toField(dto.field),
-    targetLevels: (dto.targetLevels ?? []).filter((l): l is CareerLevel =>
-      VALID_LEVELS.includes(l as CareerLevel),
-    ),
-    skills: (dto.skills ?? []).map(toSkill),
-    outlook: (dto.outlook ?? []).map(toOutlookEntry),
-    pathway: dto.pathway ?? null,
+    provider: dto.provider,
+    url: dto.url,
+    costStatus: dto.costStatus,
+    estimatedWeeks: dto.estimatedWeeks,
+    badgeImageUrl: dto.badgeImageUrl,
+  };
+}
+
+function toSlug(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+export function toCareerDetail(dto: CareerDetailDto, id: string): CareerDetail {
+  const overview = dto.overview;
+  const title = overview.title;
+  return {
+    id,
+    slug: toSlug(title) || id,
+    title,
+    description: overview.description,
+    roleSummary: overview.roleSummary,
+    exampleActivities: overview.exampleActivities,
+    field: null,
+    targetLevels: [],
+    skills: overview.skills.map(toSkill),
+    outlook: dto.projection.map(toOutlookEntry),
+    requirements: {
+      courses: dto.requirements.courses.map(toRequirement),
+      certifications: dto.requirements.certifications.map(toRequirement),
+    },
+    pathway: dto.pathwayId
+      ? { id: dto.pathwayId, title, stepCount: null }
+      : null,
   };
 }
 

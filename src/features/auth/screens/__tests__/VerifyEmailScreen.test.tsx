@@ -7,6 +7,7 @@ import { authApi } from "../../api/authApi";
 import { CreateAccountScreen } from "../CreateAccountScreen";
 import { LoginScreen } from "../LoginScreen";
 import { VerifyEmailScreen } from "../VerifyEmailScreen";
+import { ApiRequestError } from "@shared/api/client";
 
 const mockVerifyEmail = jest.fn();
 const mockGoogleSignIn = jest.fn();
@@ -123,6 +124,37 @@ describe("VerifyEmailScreen", () => {
     expect(input.props.value).toBe("120345");
   });
 
+  it("prevents a second OTP request while the first verification is pending", async () => {
+    let resolveVerification!: () => void;
+    mockVerifyEmail.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveVerification = resolve;
+      }),
+    );
+    const { getByLabelText, getByRole } = renderVerification();
+    fireEvent.changeText(getByLabelText("Verification code"), "123456");
+    const continueButton = getByRole("button", { name: "Continue" });
+    act(() => {
+      fireEvent.press(continueButton);
+      fireEvent.press(continueButton);
+    });
+
+    expect(mockVerifyEmail).toHaveBeenCalledTimes(1);
+    await act(async () => resolveVerification());
+  });
+
+  it("shows invalid or expired OTP errors without establishing success", async () => {
+    mockVerifyEmail.mockRejectedValue(new ApiRequestError(400, "Request failed"));
+    const { getByLabelText, getByRole, findByText } = renderVerification();
+    fireEvent.changeText(getByLabelText("Verification code"), "123456");
+    fireEvent.press(getByRole("button", { name: "Continue" }));
+
+    expect(
+      await findByText("That code is invalid or expired. Check it and try again."),
+    ).toBeTruthy();
+    expect(mockVerifyEmail).toHaveBeenCalledTimes(1);
+  });
+
   it("resends after the UI cooldown without revealing account existence", async () => {
     jest.useFakeTimers();
     const resend = jest.spyOn(authApi, "resendVerification").mockResolvedValue(undefined);
@@ -132,15 +164,21 @@ describe("VerifyEmailScreen", () => {
     act(() => jest.advanceTimersByTime(60_000));
 
     fireEvent.press(getByRole("button", { name: "Resend code" }));
-    await waitFor(() =>
-      expect(resend).toHaveBeenCalledWith({ email: "ada@example.com" }),
-    );
+    await waitFor(() => expect(resend).toHaveBeenCalledWith({ email: "ada@example.com" }));
   });
 
   it("returns to account creation when a different email is needed", async () => {
     const { getByRole, getByText } = renderVerification();
 
     fireEvent.press(getByRole("link", { name: "Use a different email" }));
+    await waitFor(() => expect(getByText("Create an account")).toBeTruthy());
+  });
+
+  it("uses the flow's email-entry screen when back has no previous route", async () => {
+    const { getByRole, getByText } = renderVerification();
+
+    fireEvent.press(getByRole("button", { name: "Go back" }));
+
     await waitFor(() => expect(getByText("Create an account")).toBeTruthy());
   });
 });

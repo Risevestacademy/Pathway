@@ -42,10 +42,11 @@ export function LearningStepScreen({ navigation, route }: Props) {
   const [updateError, setUpdateError] = useState<string | null>(null);
 
   const updateStatus = async (status: "COMPLETED" | "NOT_STARTED") => {
+    if (!query.data) return;
     setIsUpdating(true);
     setUpdateError(null);
     try {
-      await updatePathwayStepStatus(userId, route.params.stepId, status);
+      await updatePathwayStepStatus(userId, query.data.pathwayId, route.params.stepId, status);
     } catch (error) {
       setUpdateError(getUpdateError(error));
     } finally {

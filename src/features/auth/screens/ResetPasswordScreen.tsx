@@ -25,10 +25,13 @@ type Props = NativeStackScreenProps<RootStackParamList, "ResetPassword">;
 
 export function ResetPasswordScreen({ navigation }: Props) {
   const {
+    state,
     passwordResetEmail,
     passwordResetOtp,
     clearPasswordResetFlow,
     clearLocalSession,
+    markPasswordResetCompleted,
+    setPasswordResetWarning,
   } = useAuth();
   const email = passwordResetEmail;
   const otp = passwordResetOtp;
@@ -66,6 +69,7 @@ export function ResetPasswordScreen({ navigation }: Props) {
         otp: resetOtp,
         newPassword: password,
       });
+      markPasswordResetCompleted();
       let warning: string | undefined;
       try {
         await clearLocalSession();
@@ -73,19 +77,22 @@ export function ResetPasswordScreen({ navigation }: Props) {
         warning =
           "Your password changed, but this device couldn't clear its saved session. Sign in again.";
       }
+      if (warning) setPasswordResetWarning(warning);
       clearPasswordResetFlow();
       setPassword("");
       setConfirmPassword("");
       setResetOtp("");
-      navigation.reset({
-        index: 0,
-        routes: [
-          {
-            name: "ResetSuccess",
-            params: warning ? { warning } : undefined,
-          },
-        ],
-      });
+      if (state.status !== "authenticated") {
+        navigation.reset({
+          index: 0,
+          routes: [
+            {
+              name: "ResetSuccess",
+              params: warning ? { warning } : undefined,
+            },
+          ],
+        });
+      }
     } catch (error) {
       if (error instanceof ApiRequestError && error.kind === "network") {
         setErrorMessage("Unable to connect. Check your internet connection and try again.");

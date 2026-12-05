@@ -2,7 +2,6 @@ import React, { useEffect } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { SvgXml } from "react-native-svg";
-import { usePostHog } from "posthog-react-native";
 import { ScreenContainer } from "@shared/components/ScreenContainer";
 import { Card } from "@shared/components/Card";
 import { CatalogueSkeleton } from "@shared/components/CatalogueSkeleton";
@@ -11,6 +10,7 @@ import { ErrorState } from "@shared/components/ErrorState";
 import { colors, radius, spacing, typography } from "@shared/design-system/tokens";
 import type { RootStackParamList } from "@app/navigation/types";
 import { useCareersStore } from "../store/careersStore";
+import { usePathwayAnalytics } from "@shared/analytics/usePathwayAnalytics";
 
 const arrowLeftIconXml = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M9.70711 16.7071C9.31658 17.0976 8.68342 17.0976 8.29289 16.7071L2.29289 10.7071C1.90237 10.3166 1.90237 9.68342 2.29289 9.29289L8.29289 3.29289C8.68342 2.90237 9.31658 2.90237 9.70711 3.29289C10.0976 3.68342 10.0976 4.31658 9.70711 4.70711L5.41421 9H17C17.5523 9 18 9.44772 18 10C18 10.5523 17.5523 11 17 11L5.41421 11L9.70711 15.2929C10.0976 15.6834 10.0976 16.3166 9.70711 16.7071Z" fill="currentColor"/></svg>`;
 
@@ -29,7 +29,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "Pathway">;
 
 /** Simple pathway screen built from the API schema (no final design yet). */
 export function PathwayScreen({ navigation, route }: Props) {
-  const posthog = usePostHog();
+  const analytics = usePathwayAnalytics();
   const { careerId } = route.params;
   const { pathway, pathwayStatus, loadPathway } = useCareersStore();
 
@@ -40,12 +40,12 @@ export function PathwayScreen({ navigation, route }: Props) {
 
   useEffect(() => {
     if (pathwayStatus === "error") {
-      posthog.logger.error("career roadmap request failed", {
+      analytics.logger.error("career roadmap request failed", {
         career_id: careerId,
         status: "error",
       });
     }
-  }, [careerId, pathwayStatus, posthog]);
+  }, [analytics, careerId, pathwayStatus]);
 
   const openResource = (
     url: string,
@@ -54,7 +54,7 @@ export function PathwayScreen({ navigation, route }: Props) {
     resourceType: string | null | undefined,
     costStatus: string | null | undefined,
   ) => {
-    posthog.capture("learning_resource_opened", {
+    analytics.capture("learning_resource_opened", {
       career_id: careerId,
       step_id: stepId,
       resource_id: resourceId,

@@ -9,6 +9,7 @@ import {
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import Yaay from "@app/assets/icons/yaay.svg";
 import type { RootStackParamList } from "@app/navigation/types";
+import { useAuth } from "../context/AuthContext";
 import { colors } from "@shared/design-system/tokens";
 
 type Props = NativeStackScreenProps<RootStackParamList, "ResetSuccess">;
@@ -47,6 +48,7 @@ const confetti: {
 ];
 
 export function ResetSuccessScreen({ navigation, route }: Props) {
+  const { passwordResetWarning, clearPasswordResetCompleted } = useAuth();
   return (
     <View style={styles.screen}>
       <StatusBar barStyle="dark-content" backgroundColor="#F5EEFF" />
@@ -57,14 +59,17 @@ export function ResetSuccessScreen({ navigation, route }: Props) {
           <Text style={styles.description}>
             Your password has now been reset{"\n"}successfully
           </Text>
-          {route.params?.warning ? (
+          {route.params?.warning || passwordResetWarning ? (
             <Text accessibilityRole="alert" style={styles.warning}>
-              {route.params.warning}
+              {route.params?.warning ?? passwordResetWarning}
             </Text>
           ) : null}
           <Pressable
             accessibilityRole="button"
-            onPress={() => navigation.replace("Login")}
+            onPress={() => {
+              clearPasswordResetCompleted();
+              navigation.replace("Login");
+            }}
             style={({ pressed }) => [
               styles.continueButton,
               pressed && styles.continueButtonPressed,

@@ -9,12 +9,15 @@ export type GoogleSignInErrorKind =
   | "unsupported-platform"
   | "missing-client-id"
   | "play-services"
-  | "missing-id-token";
+  | "missing-id-token"
+  | "configuration"
+  | "sign-in-failed";
 
 export class GoogleSignInError extends Error {
   constructor(
     public readonly kind: GoogleSignInErrorKind,
     message: string,
+    public readonly nativeCode: string | null = null,
   ) {
     super(message);
     this.name = "GoogleSignInError";
@@ -74,7 +77,30 @@ export class GoogleSignInService {
       );
     }
 
-    const response: SignInResponse = await GoogleSignin.signIn();
+    let response: SignInResponse;
+    try {
+      response = await GoogleSignin.signIn();
+    } catch (error) {
+      const nativeCode =
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        (typeof error.code === "string" || typeof error.code === "number")
+          ? String(error.code)
+          : null;
+      if (nativeCode === "10" || nativeCode === "DEVELOPER_ERROR") {
+        throw new GoogleSignInError(
+          "configuration",
+          "Google sign-in is misconfigured for this Android app.",
+          nativeCode,
+        );
+      }
+      throw new GoogleSignInError(
+        "sign-in-failed",
+        "Google sign-in could not be completed.",
+        nativeCode,
+      );
+    }
     if (response.type === "cancelled") return null;
 
     const idToken = response.data.idToken;

@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { usePostHog } from "posthog-react-native";
 import { ScreenContainer } from "@shared/components/ScreenContainer";
 import { Card } from "@shared/components/Card";
 import { CatalogueSkeleton } from "@shared/components/CatalogueSkeleton";
@@ -16,6 +15,9 @@ import { useAuth } from "@features/auth/context/AuthContext";
 import { useSavedCareers } from "../store/savedCareersStore";
 import type { CareerDetail } from "../types";
 import { PayOutlookCard } from "../components/PayOutlookCard";
+import { ApiRequestError } from "@shared/api/client";
+import { activatePathway } from "@features/dashboard/api/dashboardMutations";
+import { usePathwayAnalytics } from "@shared/analytics/usePathwayAnalytics";
 
 type Props = NativeStackScreenProps<RootStackParamList, "CareerDetail">;
 type DetailTab = "Overview" | "Career Projection" | "Requirements";
@@ -23,13 +25,15 @@ type DetailTab = "Overview" | "Career Projection" | "Requirements";
 const DETAIL_TABS: DetailTab[] = ["Overview", "Career Projection", "Requirements"];
 
 export function CareerDetailScreen({ navigation, route }: Props) {
-  const posthog = usePostHog();
+  const analytics = usePathwayAnalytics();
   const { careerId } = route.params;
   const { state: authState } = useAuth();
   const userId = authState.status === "authenticated" ? authState.user.id : "anonymous";
   const savedCareers = useSavedCareers(userId);
   const { detail, detailStatus, loadCareer } = useCareersStore();
   const [selectedTab, setSelectedTab] = useState<DetailTab>("Overview");
+  const [isStartingPathway, setIsStartingPathway] = useState(false);
+  const [pathwayStartError, setPathwayStartError] = useState<string | null>(null);
 
   useEffect(() => {
     void loadCareer(careerId);
@@ -38,17 +42,32 @@ export function CareerDetailScreen({ navigation, route }: Props) {
 
   useEffect(() => {
     if (detailStatus === "error") {
-      posthog.logger.error("career detail request failed", {
+      analytics.logger.error("career detail request failed", {
         career_id: careerId,
         status: "error",
       });
     }
-  }, [careerId, detailStatus, posthog]);
+  }, [analytics, careerId, detailStatus]);
 
-  const openRoadmap = () => {
+  const startPathway = async () => {
     if (!detail) return;
-    posthog.capture("career_roadmap_opened", { career_id: detail.id });
-    navigation.navigate("Pathway", { careerId: detail.id, title: detail.title });
+    setIsStartingPathway(true);
+    setPathwayStartError(null);
+    try {
+      await activatePathway(userId, detail.id);
+      analytics.capture("career_pathway_started", { career_id: detail.id });
+      navigation.navigate("PathwayTab");
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 409) {
+        setPathwayStartError("This career does not have a pathway yet.");
+      } else if (error instanceof ApiRequestError && error.status === 401) {
+        setPathwayStartError("Your session has expired. Please sign in again.");
+      } else {
+        setPathwayStartError("We couldn't start this pathway. Please try again.");
+      }
+    } finally {
+      setIsStartingPathway(false);
+    }
   };
 
   const toggleSavedCareer = () => {
@@ -142,7 +161,7 @@ export function CareerDetailScreen({ navigation, route }: Props) {
             <View style={styles.heroStats}>
               <View>
                 <Text style={styles.statLabel}>Roadmap steps</Text>
-                <Text style={styles.statValue}>{detail.pathway?.stepCount ?? 0}</Text>
+                <Text style={styles.statValue}>{detail.pathway?.stepCount ?? "—"}</Text>
               </View>
               <View style={styles.statDivider} />
               <View>
@@ -150,18 +169,12 @@ export function CareerDetailScreen({ navigation, route }: Props) {
                 <Text style={styles.statValue}>{detail.skills.length}</Text>
               </View>
             </View>
-            {detail.pathway ? (
-              <PrimaryButton
-                title="Begin roadmap  →"
-                testID="begin-roadmap-button"
-                onPress={openRoadmap}
-              />
-            ) : null}
           </View>
         </Card>
 
         <ScrollView
           horizontal
+          style={styles.tabScroll}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.tabs}
           accessibilityRole="tablist"
@@ -215,8 +228,49 @@ export function CareerDetailScreen({ navigation, route }: Props) {
                 message="Skills for this career haven't been added yet."
               />
             )}
+            {detail.requirements.courses.length > 0 ? (
+              <View style={styles.requirementSection}>
+                <Text style={styles.sectionTitle}>Recommended courses</Text>
+                {detail.requirements.courses.map((course) => (
+                  <View key={course.id} style={styles.requirementRow}>
+                    <Text style={styles.requirementTitle}>{course.title}</Text>
+                    <Text style={styles.requirementMeta}>
+                      {course.provider} · {course.costStatus}
+                      {course.estimatedWeeks !== null ? ` · ${course.estimatedWeeks} weeks` : ""}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {detail.requirements.certifications.length > 0 ? (
+              <View style={styles.requirementSection}>
+                <Text style={styles.sectionTitle}>Certifications</Text>
+                {detail.requirements.certifications.map((certification) => (
+                  <View key={certification.id} style={styles.requirementRow}>
+                    <Text style={styles.requirementTitle}>{certification.title}</Text>
+                    <Text style={styles.requirementMeta}>
+                      {certification.provider} · {certification.costStatus}
+                      {certification.estimatedWeeks !== null
+                        ? ` · ${certification.estimatedWeeks} weeks`
+                        : ""}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </View>
         )}
+        <PrimaryButton
+          title="Start pathway"
+          testID="start-pathway-button"
+          onPress={() => void startPathway()}
+          loading={isStartingPathway}
+        />
+        {pathwayStartError ? (
+          <Text accessibilityRole="alert" style={styles.pathwayStartError}>
+            {pathwayStartError}
+          </Text>
+        ) : null}
       </ScrollView>
     </ScreenContainer>
   );
@@ -322,7 +376,8 @@ const styles = StyleSheet.create({
   statLabel: { ...typography.caption, color: colors.textSecondary, marginBottom: spacing.xs },
   statValue: { ...typography.sectionTitle, color: colors.text },
   statDivider: { width: StyleSheet.hairlineWidth, height: 40, backgroundColor: colors.border },
-  tabs: { gap: spacing.sm, paddingBottom: spacing.md },
+  tabScroll: { flexGrow: 0, flexShrink: 0 },
+  tabs: { gap: spacing.sm, paddingBottom: spacing.md, alignItems: "center" },
   tab: {
     minHeight: 40,
     justifyContent: "center",
@@ -363,6 +418,15 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingTop: spacing.md,
   },
+  requirementSection: { gap: spacing.sm, marginTop: spacing.lg },
+  requirementRow: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    paddingTop: spacing.sm,
+    gap: spacing.xs,
+  },
+  requirementTitle: { ...typography.bodyMedium, color: colors.text },
+  requirementMeta: { ...typography.caption, color: colors.textSecondary },
   activity: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -379,4 +443,5 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   skillLabel: { ...typography.bodyMedium, color: colors.textSecondary },
+  pathwayStartError: { ...typography.body, color: colors.danger },
 });

@@ -8,6 +8,7 @@ import { CareerDetailScreen } from "../screens/CareerDetailScreen";
 import { useCareersStore } from "../store/careersStore";
 import { useSavedCareers } from "../store/savedCareersStore";
 import type { CareerDetail } from "../types";
+import { activatePathway } from "@features/dashboard/api/dashboardMutations";
 
 jest.mock("@features/auth/context/AuthContext", () => ({
   useAuth: () => ({
@@ -16,6 +17,9 @@ jest.mock("@features/auth/context/AuthContext", () => ({
 }));
 jest.mock("../store/savedCareersStore", () => ({
   useSavedCareers: jest.fn(),
+}));
+jest.mock("@features/dashboard/api/dashboardMutations", () => ({
+  activatePathway: jest.fn(),
 }));
 
 const careerDetail: CareerDetail = {
@@ -29,6 +33,7 @@ const careerDetail: CareerDetail = {
   targetLevels: ["STUDENT"],
   skills: [{ id: "research", name: "User research" }],
   outlook: [],
+  requirements: { courses: [], certifications: [] },
   pathway: { id: "ux-pathway", title: "UX Designer roadmap", stepCount: 7 },
 };
 
@@ -48,6 +53,7 @@ function renderScreen() {
           initialParams={{ careerId: careerDetail.id }}
         />
         <Stack.Screen name="Pathway" component={RoadmapScreen} />
+        <Stack.Screen name="PathwayTab" component={RoadmapScreen} />
       </Stack.Navigator>
     </NavigationContainer>,
   );
@@ -55,6 +61,7 @@ function renderScreen() {
 
 describe("CareerDetailScreen", () => {
   beforeEach(() => {
+    jest.mocked(activatePathway).mockResolvedValue(undefined);
     jest.mocked(useSavedCareers).mockReturnValue({
       careers: [],
       status: "success",
@@ -80,7 +87,7 @@ describe("CareerDetailScreen", () => {
     fireEvent.press(getByText("Requirements"));
     expect(getByText("User research")).toBeTruthy();
     fireEvent.press(getByText("Overview"));
-    fireEvent.press(getByTestId("begin-roadmap-button"));
+    fireEvent.press(getByTestId("start-pathway-button"));
 
     await waitFor(() => expect(getByText("Roadmap opened")).toBeTruthy());
   });

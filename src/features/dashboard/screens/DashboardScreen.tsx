@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useMemo, useState } from "react";
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import type { SvgProps } from "react-native-svg";
@@ -11,6 +12,7 @@ import PathwaysArtwork from "@app/assets/icons/pathways.svg";
 import Avatar from "@app/assets/icons/cutie.svg";
 import FlameIcon from "@app/assets/icons/flame.svg";
 import XpIcon from "@app/assets/icons/xpicon.svg";
+import NotificationsIcon from "@app/assets/icons/notifs.svg";
 import type { RootStackParamList } from "@app/navigation/types";
 import { colors, radius, spacing, typography } from "@shared/design-system/tokens";
 import { useAuth } from "@features/auth/context/AuthContext";
@@ -20,6 +22,7 @@ import { useSavedCareers } from "@features/careers/store/savedCareersStore";
 import type { DashboardSnapshot, DashboardTab } from "../types";
 import { DashboardScreenFrame } from "../components/DashboardScreenFrame";
 import { navigateToDashboardTab } from "../navigation";
+import { notificationsApi } from "../api/notificationsApi";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Home">;
 
@@ -28,6 +31,7 @@ const WEEKDAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
 export function DashboardScreen({ navigation }: Props) {
   const { state: authState } = useAuth();
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState<number | null>(null);
   const userId = authState.status === "authenticated" ? authState.user.id : "anonymous";
   const activeQuery = useActivePathway(userId);
   const savedQuery = useSavedPathways(userId);
@@ -41,10 +45,13 @@ export function DashboardScreen({ navigation }: Props) {
       : null;
   const active = activeQuery.activePathway;
   const fixture = activeQuery.status === "success" ? getDashboardDevelopmentFixture() : null;
-  const firstName =
-    authState.status === "authenticated"
-      ? authState.user.fullName.trim().split(/\s+/)[0] || "there"
-      : "there";
+  const user = authState.status === "authenticated" ? authState.user : null;
+  const fullName =
+    user?.fullName?.trim() ||
+    [user?.firstName, user?.lastName]
+      .filter((name): name is string => Boolean(name?.trim()))
+      .join(" ");
+  const firstName = fullName.split(/\s+/)[0] || "there";
   const greeting = getGreeting(new Date());
   const nextStepId = active?.progress?.nextStepId;
   const nextStep = nextStepId ? active?.steps.find((step) => step.id === nextStepId) : undefined;
@@ -63,6 +70,24 @@ export function DashboardScreen({ navigation }: Props) {
     void activeQuery.retry();
     void savedQuery.retry();
   };
+
+  useFocusEffect(
+    useCallback(() => {
+      let isFocused = true;
+      void notificationsApi
+        .getUnreadCount()
+        .then((count) => {
+          if (isFocused) setUnreadNotificationCount(count);
+        })
+        .catch((error: unknown) => {
+          console.error("Could not load unread notification count.", error);
+          if (isFocused) setUnreadNotificationCount(null);
+        });
+      return () => {
+        isFocused = false;
+      };
+    }, []),
+  );
 
   return (
     <DashboardScreenFrame activeTab="Home" onSelectTab={selectTab}>
@@ -84,7 +109,39 @@ export function DashboardScreen({ navigation }: Props) {
                 <Text style={styles.metricText}>{fixture ? fixture.streak : "—"}</Text>
               </View>
             </View>
-            <Avatar width={42} height={42} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                unreadNotificationCount
+                  ? `Notifications, ${unreadNotificationCount} unread`
+                  : "Notifications"
+              }
+              onPress={() => navigation.navigate("Notifications")}
+              style={styles.notificationsButton}
+              testID="notifications-button"
+            >
+              <NotificationsIcon width={40} height={40} />
+              {unreadNotificationCount && unreadNotificationCount > 0 ? (
+                <View style={styles.notificationsBadge}>
+                  <Text style={styles.notificationsBadgeText}>
+                    {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open profile"
+              onPress={() => navigation.navigate("Account")}
+              style={styles.avatarButton}
+              testID="profile-button"
+            >
+              {user?.avatarUrl ? (
+                <Image source={{ uri: user.avatarUrl }} style={styles.avatarImage} />
+              ) : (
+                <Avatar width={42} height={42} />
+              )}
+            </Pressable>
           </View>
           <Text style={styles.greeting}>
             {greeting}, {firstName}
@@ -271,7 +328,7 @@ function MainPathwayCard({
               pressed && styles.continueButtonPressed,
             ]}
           >
-            <Text style={styles.continueLabel}>Continue →</Text>
+            <Text style={styles.continueLabel}>Continue</Text>
           </Pressable>
         </>
       )}
@@ -578,6 +635,8 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   header: { gap: spacing.lg, marginBottom: spacing.xs },
+  avatarButton: { width: 42, height: 42, borderRadius: radius.pill, overflow: "hidden" },
+  avatarImage: { width: "100%", height: "100%", borderRadius: radius.pill },
   metrics: {
     flexDirection: "row",
     justifyContent: "flex-end",
@@ -600,6 +659,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
   },
   metricText: { ...typography.body, color: colors.textSecondary, fontSize: 14 },
+  notificationsButton: { width: 40, height: 40, position: "relative" },
+  notificationsBadge: {
+    position: "absolute",
+    top: -3,
+    right: -3,
+    minWidth: 17,
+    height: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+    borderWidth: 1,
+    borderColor: colors.surface,
+    paddingHorizontal: 3,
+  },
+  notificationsBadgeText: { color: colors.surface, fontSize: 9, lineHeight: 12, fontWeight: "700" },
   separator: { width: 1, height: 24, backgroundColor: "#E8E8E8", marginHorizontal: spacing.xs },
   greeting: { ...typography.title, fontSize: 24, lineHeight: 31, color: "#161616" },
   mainCard: {

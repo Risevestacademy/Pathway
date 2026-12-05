@@ -1,9 +1,10 @@
 import { dashboardApi } from "./dashboardApi";
+import { pathwayLearningApi } from "./pathwayLearningApi";
 import {
   refreshDashboardQueries,
   updateDashboardActivePathwayCache,
-  updateDashboardStartingPointCache,
   updateDashboardStepCache,
+  updateDashboardStartingPointCache,
 } from "../hooks/useDashboardQueries";
 import type { StepProgressStatus } from "../types";
 
@@ -15,11 +16,12 @@ export async function activatePathway(userId: string, careerId: string): Promise
 
 export async function updatePathwayStepStatus(
   userId: string,
+  pathwayId: string,
   stepId: string,
   status: StepProgressStatus,
 ): Promise<void> {
-  const updated = await dashboardApi.setStepStatus(stepId, status);
-  updateDashboardStepCache(userId, updated.stepId, updated.status, updated.progress);
+  await pathwayLearningApi.setStepCompletion(pathwayId, stepId, status === "COMPLETED");
+  updateDashboardStepCache(userId, stepId, status);
   await refreshDashboardQueries(userId);
 }
 
