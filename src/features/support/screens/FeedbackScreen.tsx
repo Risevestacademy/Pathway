@@ -34,9 +34,9 @@ function feedbackErrorMessage(error: unknown): string {
   return "We couldn't send your feedback. Please try again.";
 }
 
-export function FeedbackScreen({ navigation }: Props) {
+export function FeedbackScreen({ navigation, route }: Props) {
   const [category, setCategory] = useState<FeedbackCategory>("OTHER");
-  const [description, setDescription] = useState("");
+  const [description, setDescription] = useState(route.params?.initialDescription ?? "");
   const [sending, setSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);

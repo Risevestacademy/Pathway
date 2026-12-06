@@ -19,12 +19,15 @@ export type RootStackParamList = {
     section: "name" | "education" | "experience" | "skills" | "interests";
   };
   ProfileSettings: undefined;
-  Feedback: undefined;
+  Feedback: { initialDescription?: string } | undefined;
   HelpFAQ: undefined;
   TermsPrivacy: undefined;
   Notifications: undefined;
   NotificationSettings: undefined;
-  PathwayTab: undefined;
+  PathwayTab: { tab?: "roadmap" | "skillCheck" } | undefined;
+  PathwayDetail: { pathwayId: string; careerTitle?: string };
+  ResourceDetail: { pathwayId: string; resourceId: string; stepId: string; stageTitle: string; stepTitle: string; careerTitle?: string };
+  PracticeTaskDetail: { pathwayId: string; taskId: string; stageTitle: string; stepTitle: string; stepOrder: number; careerTitle?: string };
   Opportunities: { careerId?: string; excludeId?: string } | undefined;
   OpportunityDetail: { opportunityId: string; isSaved?: boolean };
   Saved: undefined;

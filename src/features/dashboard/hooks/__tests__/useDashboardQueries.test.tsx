@@ -12,6 +12,9 @@ import {
   updateDashboardActivePathwayCache,
   updateDashboardStepCache,
   useActivePathway,
+  usePathwayProgress,
+  usePathwayResources,
+  usePathwayTasks,
   useSavedPathways,
 } from "../useDashboardQueries";
 
@@ -63,6 +66,14 @@ function StepProgressProbe() {
       </Text>
     </View>
   );
+}
+
+function LazyPathwayProbe() {
+  const [tab, setTab] = React.useState("Overview");
+  const progress = usePathwayProgress("lazy-pathway");
+  const resources = usePathwayResources("lazy-pathway", tab === "Resources");
+  const tasks = usePathwayTasks("lazy-pathway", tab === "Practice tasks");
+  return <View><Text testID="lazy-status">{progress.status}:{resources.status}:{tasks.status}</Text><Pressable onPress={() => setTab("Resources")}><Text>Resources</Text></Pressable><Pressable onPress={() => setTab("Practice tasks")}><Text>Practice tasks</Text></Pressable></View>;
 }
 
 function renderProbe() {
@@ -354,5 +365,35 @@ describe("useActivePathway", () => {
 
     expect(screen.getByTestId("active-progress").props.children).toEqual([2, "/", 3, ":", 67]);
     expect(screen.getByTestId("saved-progress").props.children).toEqual([2, "/", 3, ":", 67]);
+  });
+});
+
+describe("pathway endpoint loading", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    clearDashboardQueryCache();
+    global.fetch = fetchMock;
+    configureApiAuth({ getAccessToken: () => "pathway-token", refreshAccessToken: jest.fn(async () => null) });
+    fetchMock.mockImplementation((url: string) => {
+      const body = url.includes("/progress")
+        ? { pathwayId: "lazy-pathway", progress: { completed: 0, total: 1, percentage: 0, selfReported: true }, stages: [], completedSteps: [], nextStep: null }
+        : url.endsWith("/resources")
+          ? { pathwayId: "lazy-pathway", stages: [], optionalPaidCourses: [] }
+          : { pathwayId: "lazy-pathway", stages: [] };
+      return Promise.resolve(response(body));
+    });
+  });
+  afterEach(() => { configureApiAuth(null); global.fetch = originalFetch; });
+
+  it("fetches progress on entry, then only the endpoint for the selected tab", async () => {
+    const view = render(<NavigationContainer><Stack.Navigator><Stack.Screen name="Home" component={LazyPathwayProbe} /><Stack.Screen name="Away">{() => <View />}</Stack.Screen></Stack.Navigator></NavigationContainer>);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0][0]).toContain("/api/v1/pathways/lazy-pathway/progress");
+    fireEvent.press(view.getByText("Resources"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1][0]).toContain("/api/v1/pathways/lazy-pathway/resources");
+    fireEvent.press(view.getByText("Practice tasks"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(fetchMock.mock.calls[2][0]).toContain("/api/v1/pathways/lazy-pathway/tasks");
   });
 });

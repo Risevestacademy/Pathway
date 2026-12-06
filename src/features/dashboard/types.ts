@@ -75,6 +75,86 @@ export interface PathwayProgressDto {
   selfReported: boolean;
 }
 
+export interface PathwayProgressResponseDto {
+  pathwayId: string;
+  progress: {
+    completed: number;
+    total: number;
+    percentage: number;
+    selfReported: boolean;
+  };
+  stages: PathwayProgressStageDto[];
+  completedSteps: PathwayCompletedStepDto[];
+  nextStep: PathwayProgressStepDto | null;
+}
+
+export interface PathwayProgressStageDto {
+  id: string;
+  title: string;
+  order: number;
+  progress: PathwayStageProgressDto;
+  quiz: { status: string; score?: { correct: number; total: number } } | null;
+}
+
+export interface PathwayProgressStageRefDto {
+  id: string;
+  title: string;
+  order: number;
+}
+
+export interface PathwayCompletedStepDto {
+  id: string;
+  title: string;
+  order: number;
+  stage: PathwayProgressStageRefDto;
+  completedAt: string | null;
+}
+
+export interface PathwayProgressStepDto {
+  id: string;
+  title: string;
+  order: number;
+  stage: PathwayProgressStageRefDto;
+}
+
+export interface PathwayProgressScreenDataDto {
+  progress: PathwayProgressResponseDto;
+  resources: PathwayResourcesDto;
+  tasks: PathwayTasksDto;
+}
+
+export interface PathwayStepCompletionResponseDto {
+  stepId: string;
+  status: StepProgressStatus;
+  completedAt: string | null;
+  progress: {
+    completed: number;
+    total: number;
+    percentage: number;
+    nextStepId: string | null;
+    selfReported: boolean;
+  };
+  stageProgress: (PathwayStageProgressDto & { stageId: string }) | null;
+  nextStepId: string | null;
+  xpAwarded: number;
+}
+
+export interface PathwayResourceCompletionResponseDto {
+  resourceId: string;
+  completed: boolean;
+  completedAt: string | null;
+  xpAwarded: number;
+}
+
+export interface PathwayTaskCompletionResponseDto {
+  taskId: string;
+  completed: boolean;
+  completedAt: string | null;
+  xpAwarded: number;
+  checklistChecked: number;
+  checklistTotal: number;
+}
+
 export interface PathwayStageProgressDto {
   completed: number;
   total: number;
@@ -173,6 +253,7 @@ export interface PathwayStageResourceDto {
   estimatedWeeks: number | null;
   isCompleted: boolean;
   completedAt: string | null;
+  lastCheckedDate: string;
 }
 
 export interface PathwayStageTaskDto {
@@ -218,7 +299,7 @@ export interface PathwayTaskStageDto {
   title: string;
   order: number;
   progress: PathwayStageProgressDto;
-  quiz: { status: string };
+  quiz: { status: string; score?: { correct: number; total: number } } | null;
   steps: {
     id: string;
     title: string;
@@ -238,6 +319,7 @@ export interface PathwayResourceDetailDto {
   estimatedWeeks: number | null;
   isCompleted: boolean;
   completedAt: string | null;
+  lastCheckedDate: string;
   description: string | null;
   outcomes: string[];
   url: string;
@@ -251,14 +333,17 @@ export interface PathwayTaskDetailDto {
   goal: string;
   estimatedWeeks: number | null;
   isCompleted: boolean;
+  completedAt: string | null;
   checklistChecked: number;
   checklistTotal: number;
+  stepId: string;
   whatToMake: string[];
   hints: string[];
   checklist: {
     id: string;
     text: string;
     isChecked: boolean;
+    checkedAt: string | null;
   }[];
   helpfulLinks: {
     id: string;
@@ -268,6 +353,15 @@ export interface PathwayTaskDetailDto {
     costStatus: string;
     url: string;
   }[];
+}
+
+export interface PathwayChecklistItemResponseDto {
+  itemId: string;
+  taskId: string;
+  checked: boolean;
+  checkedAt: string | null;
+  checklistChecked: number;
+  checklistTotal: number;
 }
 
 export interface StageQuizDto {

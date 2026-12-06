@@ -55,6 +55,7 @@ describe("PathwayLearningApi", () => {
                     estimatedWeeks: 4,
                     isCompleted: false,
                     completedAt: null,
+                    lastCheckedDate: "2026-09-12T00:00:00.000Z",
                   },
                 ],
               },
@@ -70,7 +71,7 @@ describe("PathwayLearningApi", () => {
         {
           steps: [
             {
-              resources: [{ id: "resource-1", isCompleted: false, estimatedWeeks: 4 }],
+              resources: [{ id: "resource-1", isCompleted: false, estimatedWeeks: 4, lastCheckedDate: "2026-09-12T00:00:00.000Z" }],
             },
           ],
         },
@@ -85,7 +86,15 @@ describe("PathwayLearningApi", () => {
   });
 
   it("marks a step complete using the pathway completion endpoint", async () => {
-    fetchMock.mockResolvedValue(response({ stepId: "step-1", status: "COMPLETED" }));
+    fetchMock.mockResolvedValue(response({
+      stepId: "step-1",
+      status: "COMPLETED",
+      completedAt: "2026-10-24T10:30:00.000Z",
+      progress: { completed: 1, total: 1, percentage: 100, nextStepId: null, selfReported: true },
+      stageProgress: { completed: 1, total: 1, percentage: 100, stageId: "stage-1" },
+      nextStepId: null,
+      xpAwarded: 10,
+    }));
 
     await pathwayLearningApi.setStepCompletion("pathway-1", "step-1", true);
 
@@ -95,6 +104,50 @@ describe("PathwayLearningApi", () => {
         method: "PUT",
         body: JSON.stringify({ completed: true }),
       }),
+    );
+  });
+
+  it("parses every documented field from GET pathway progress", async () => {
+    const dto = {
+      pathwayId: "pathway-1",
+      progress: { completed: 1, total: 2, percentage: 50, selfReported: true },
+      stages: [
+        {
+          id: "stage-1",
+          title: "Foundations",
+          order: 1,
+          progress: { completed: 1, total: 2, percentage: 50 },
+          quiz: { status: "TAKEN", score: { correct: 3, total: 5 } },
+        },
+        {
+          id: "stage-2",
+          title: "Next stage",
+          order: 2,
+          progress: { completed: 0, total: 0, percentage: 0 },
+          quiz: null,
+        },
+      ],
+      completedSteps: [
+        {
+          id: "step-1",
+          title: "Learn basics",
+          order: 1,
+          stage: { id: "stage-1", title: "Foundations", order: 1 },
+          completedAt: "2026-10-24T10:30:00.000Z",
+        },
+      ],
+      nextStep: {
+        id: "step-2",
+        title: "Build a page",
+        order: 2,
+        stage: { id: "stage-1", title: "Foundations", order: 1 },
+      },
+    };
+    fetchMock.mockResolvedValue(response(dto));
+    await expect(pathwayLearningApi.getProgress("pathway-1")).resolves.toEqual(dto);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/pathways/pathway-1/progress"),
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: expect.any(String) }) }),
     );
   });
 
@@ -109,6 +162,7 @@ describe("PathwayLearningApi", () => {
         estimatedWeeks: 4,
         isCompleted: false,
         completedAt: null,
+        lastCheckedDate: "2026-09-12T00:00:00.000Z",
         description: "Learn SQL.",
         outcomes: ["Write queries"],
         url: "https://example.com/sql",
@@ -116,7 +170,12 @@ describe("PathwayLearningApi", () => {
         nextTask: null,
       }),
     );
-    await pathwayLearningApi.getResource("pathway-1", "resource-1", "step-1");
+    await expect(pathwayLearningApi.getResource("pathway-1", "resource-1", "step-1")).resolves.toMatchObject({
+      lastCheckedDate: "2026-09-12T00:00:00.000Z",
+      completedAt: null,
+      outcomes: ["Write queries"],
+      nextTask: null,
+    });
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/pathways/pathway-1/resources/resource-1?stepId=step-1"),
       expect.any(Object),
@@ -144,10 +203,12 @@ describe("PathwayLearningApi", () => {
       }),
     );
     await expect(pathwayLearningApi.getTask("pathway-1", "task-1")).resolves.toMatchObject({
-      checklist: [{ id: "item-1", isChecked: false }],
+      stepId: "step-1",
+      completedAt: null,
+      checklist: [{ id: "item-1", isChecked: false, checkedAt: null }],
     });
 
-    fetchMock.mockResolvedValueOnce(response({ itemId: "item-1", checked: true }));
+    fetchMock.mockResolvedValueOnce(response({ itemId: "item-1", taskId: "task-1", checked: true, checkedAt: "2026-10-24T10:30:00.000Z", checklistChecked: 1, checklistTotal: 1 }));
     await pathwayLearningApi.setTaskChecklistItem("pathway-1", "task-1", "item-1", true);
     expect(fetchMock).toHaveBeenLastCalledWith(
       expect.stringContaining("/api/v1/pathways/pathway-1/tasks/task-1/checklist/item-1"),

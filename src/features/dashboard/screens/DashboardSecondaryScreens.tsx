@@ -26,13 +26,18 @@ import { OpportunitiesScreen } from "./OpportunitiesScreen";
 import { useSavedCareers } from "@features/careers/store/savedCareersStore";
 import { CareerCard } from "@features/careers/components/CareerCard";
 import type { Career } from "@features/careers/types";
+import { RoadmapLandingScreen } from "./RoadmapLandingScreen";
 
 type PathwayProps = NativeStackScreenProps<RootStackParamList, "PathwayTab">;
 type OpportunitiesProps = NativeStackScreenProps<RootStackParamList, "Opportunities">;
 type SavedProps = NativeStackScreenProps<RootStackParamList, "Saved">;
 
-export function PathwayTabScreen({ navigation }: PathwayProps) {
-  return <SkillCheckScreen navigation={navigation} />;
+export function PathwayTabScreen({ navigation, route }: PathwayProps) {
+  if (route.params?.tab === "skillCheck") {
+    // SkillCheckScreen owns its dashboard frame and bottom tab bar. Host it directly.
+    return <SkillCheckScreen navigation={navigation} />;
+  }
+  return <RoadmapLandingScreen navigation={navigation} />;
 }
 
 export function OpportunitiesTabScreen({ navigation, route }: OpportunitiesProps) {

@@ -17,7 +17,7 @@ export function navigateToDashboardTab<Route extends keyof RootStackParamList>(
       navigation.navigate("Catalogue", { showFiltered: true });
       break;
     case "Pathway":
-      navigation.navigate("PathwayTab");
+      navigation.navigate("PathwayTab", { tab: "roadmap" });
       break;
     case "Opportunities":
       navigation.navigate("Opportunities");
