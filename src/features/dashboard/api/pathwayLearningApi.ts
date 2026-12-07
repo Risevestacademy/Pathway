@@ -19,59 +19,123 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function invalidResponse(): never {
+function valueKind(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  return typeof value;
+}
+
+function logInvalidField(path: string, expected: string, actual: unknown): void {
+  if (__DEV__) {
+    console.warn(
+      `[pathway-resources] parse failed at ${path}: expected ${expected}, got ${valueKind(actual)}`,
+    );
+  }
+}
+
+function invalidResponse(
+  path = "response",
+  expected = "valid pathway response",
+  actual?: unknown,
+): never {
+  if (__DEV__) {
+    console.error(
+      `[pathway-resources] parse failed at ${path}: expected ${expected}, got ${valueKind(actual)}`,
+    );
+  }
   throw new ApiRequestError(0, "Invalid pathway response", "invalid-response");
 }
 
-function parseResource(value: unknown): PathwayStageResourceDto {
-  if (
-    !isRecord(value) ||
-    typeof value.id !== "string" ||
-    typeof value.title !== "string" ||
-    typeof value.provider !== "string" ||
-    typeof value.type !== "string" ||
-    typeof value.costStatus !== "string" ||
-    (value.estimatedWeeks !== null && typeof value.estimatedWeeks !== "number") ||
-    typeof value.isCompleted !== "boolean" ||
-    (value.completedAt !== null && typeof value.completedAt !== "string") ||
-    typeof value.lastCheckedDate !== "string"
-  ) {
-    return invalidResponse();
-  }
+function nullableString(value: unknown, path: string): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string") return value;
+  logInvalidField(path, "string | null | undefined", value);
+  return null;
+}
+
+function nullableNumber(value: unknown, path: string): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "number") return value;
+  logInvalidField(path, "number | null | undefined", value);
+  return null;
+}
+
+function optionalNullableString(
+  value: unknown,
+  path: string,
+): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || typeof value === "string") return value;
+  logInvalidField(path, "string | null | undefined", value);
+  return undefined;
+}
+
+function stringOr(value: unknown, path: string, fallback: string): string {
+  if (typeof value === "string") return value;
+  logInvalidField(path, "string", value);
+  return fallback;
+}
+
+function numberOr(value: unknown, path: string, fallback: number): number {
+  if (typeof value === "number") return value;
+  logInvalidField(path, "number", value);
+  return fallback;
+}
+
+function parseResource(
+  value: unknown,
+  path = "resource",
+): PathwayStageResourceDto {
+  const resource = isRecord(value) ? value : {};
+  if (!isRecord(value)) logInvalidField(path, "object", value);
+  const certificationCost = optionalNullableString(
+    resource.certificationCost,
+    `${path}.certificationCost`,
+  );
+  const certificationCurrency = optionalNullableString(
+    resource.certificationCurrency,
+    `${path}.certificationCurrency`,
+  );
   return {
-    id: value.id,
-    title: value.title,
-    provider: value.provider,
-    type: value.type,
-    costStatus: value.costStatus,
-    estimatedWeeks: value.estimatedWeeks,
-    isCompleted: value.isCompleted,
-    completedAt: value.completedAt,
-    lastCheckedDate: value.lastCheckedDate,
+    id: stringOr(resource.id, `${path}.id`, ""),
+    title: stringOr(resource.title, `${path}.title`, ""),
+    provider: stringOr(resource.provider, `${path}.provider`, ""),
+    type: stringOr(resource.type, `${path}.type`, "UNKNOWN"),
+    costStatus: stringOr(resource.costStatus, `${path}.costStatus`, "UNKNOWN"),
+    estimatedWeeks: nullableNumber(resource.estimatedWeeks, `${path}.estimatedWeeks`),
+    isCompleted:
+      typeof resource.isCompleted === "boolean"
+        ? resource.isCompleted
+        : (logInvalidField(`${path}.isCompleted`, "boolean", resource.isCompleted), false),
+    completedAt: nullableString(resource.completedAt, `${path}.completedAt`),
+    lastCheckedDate: nullableString(
+      resource.lastCheckedDate,
+      `${path}.lastCheckedDate`,
+    ),
+    ...(certificationCost === undefined ? {} : { certificationCost }),
+    ...(certificationCurrency === undefined ? {} : { certificationCurrency }),
   };
 }
 
-function parseTask(value: unknown): PathwayStageTaskDto {
+function parseTask(value: unknown, path = "task"): PathwayStageTaskDto {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
     typeof value.title !== "string" ||
     typeof value.goal !== "string" ||
-    (value.estimatedWeeks !== null && typeof value.estimatedWeeks !== "number") ||
     typeof value.isCompleted !== "boolean" ||
-    (value.completedAt !== null && typeof value.completedAt !== "string") ||
     typeof value.checklistChecked !== "number" ||
     typeof value.checklistTotal !== "number"
   ) {
-    return invalidResponse();
+    return invalidResponse(path, "valid task", value);
   }
   return {
     id: value.id,
     title: value.title,
     goal: value.goal,
-    estimatedWeeks: value.estimatedWeeks,
+    estimatedWeeks: nullableNumber(value.estimatedWeeks, `${path}.estimatedWeeks`),
     isCompleted: value.isCompleted,
-    completedAt: value.completedAt,
+    completedAt: nullableString(value.completedAt, `${path}.completedAt`),
     checklistChecked: value.checklistChecked,
     checklistTotal: value.checklistTotal,
   };
@@ -118,7 +182,8 @@ function parsePathwayProgress(value: unknown): PathwayProgressResponseDto {
   const stages = value.stages.map((stage) => {
     if (
       !isRecord(stage) || typeof stage.id !== "string" || typeof stage.title !== "string" ||
-      typeof stage.order !== "number" || (stage.quiz !== null && !isRecord(stage.quiz))
+      typeof stage.order !== "number" ||
+      (stage.quiz !== null && stage.quiz !== undefined && !isRecord(stage.quiz))
     ) return invalidResponse();
     let quiz: PathwayProgressResponseDto["stages"][number]["quiz"] = null;
     if (isRecord(stage.quiz)) {
@@ -141,12 +206,12 @@ function parsePathwayProgress(value: unknown): PathwayProgressResponseDto {
   const completedSteps = value.completedSteps.map((step) => {
     if (
       !isRecord(step) || typeof step.id !== "string" || typeof step.title !== "string" ||
-      typeof step.order !== "number" || (step.completedAt !== null && typeof step.completedAt !== "string")
+      typeof step.order !== "number"
     ) return invalidResponse();
-    return { id: step.id, title: step.title, order: step.order, stage: parseProgressStageRef(step.stage), completedAt: step.completedAt };
+    return { id: step.id, title: step.title, order: step.order, stage: parseProgressStageRef(step.stage), completedAt: nullableString(step.completedAt, "progress.completedSteps.completedAt") };
   });
   let nextStep: PathwayProgressResponseDto["nextStep"] = null;
-  if (value.nextStep !== null) {
+  if (value.nextStep !== null && value.nextStep !== undefined) {
     if (!isRecord(value.nextStep) || typeof value.nextStep.id !== "string" || typeof value.nextStep.title !== "string" || typeof value.nextStep.order !== "number") return invalidResponse();
     nextStep = { id: value.nextStep.id, title: value.nextStep.title, order: value.nextStep.order, stage: parseProgressStageRef(value.nextStep.stage) };
   }
@@ -165,8 +230,10 @@ function parsePathwayProgress(value: unknown): PathwayProgressResponseDto {
 }
 
 function parseCompletionDate(value: unknown): string | null {
-  if (value !== null && typeof value !== "string") return invalidResponse();
-  return value;
+  if (value !== null && value !== undefined && typeof value !== "string") {
+    return invalidResponse("completedAt", "string | null | undefined", value);
+  }
+  return value ?? null;
 }
 
 function parseStepCompletionResponse(value: unknown): PathwayStepCompletionResponseDto {
@@ -175,10 +242,10 @@ function parseStepCompletionResponse(value: unknown): PathwayStepCompletionRespo
     (value.status !== "COMPLETED" && value.status !== "NOT_STARTED") ||
     !isRecord(value.progress) || typeof value.progress.completed !== "number" ||
     typeof value.progress.total !== "number" || typeof value.progress.percentage !== "number" ||
-    (value.progress.nextStepId !== null && typeof value.progress.nextStepId !== "string") ||
+    (value.progress.nextStepId !== null && value.progress.nextStepId !== undefined && typeof value.progress.nextStepId !== "string") ||
     typeof value.progress.selfReported !== "boolean" ||
-    (value.stageProgress !== null && !isRecord(value.stageProgress)) ||
-    (value.nextStepId !== null && typeof value.nextStepId !== "string") || typeof value.xpAwarded !== "number"
+    (value.stageProgress !== null && value.stageProgress !== undefined && !isRecord(value.stageProgress)) ||
+    (value.nextStepId !== null && value.nextStepId !== undefined && typeof value.nextStepId !== "string") || typeof value.xpAwarded !== "number"
   ) return invalidResponse();
   let stageProgress: PathwayStepCompletionResponseDto["stageProgress"] = null;
   if (isRecord(value.stageProgress)) {
@@ -189,9 +256,9 @@ function parseStepCompletionResponse(value: unknown): PathwayStepCompletionRespo
     stepId: value.stepId,
     status: value.status,
     completedAt: parseCompletionDate(value.completedAt),
-    progress: { completed: value.progress.completed, total: value.progress.total, percentage: value.progress.percentage, nextStepId: value.progress.nextStepId, selfReported: value.progress.selfReported },
+    progress: { completed: value.progress.completed, total: value.progress.total, percentage: value.progress.percentage, nextStepId: nullableString(value.progress.nextStepId, "completion.progress.nextStepId"), selfReported: value.progress.selfReported },
     stageProgress,
-    nextStepId: value.nextStepId,
+    nextStepId: nullableString(value.nextStepId, "completion.nextStepId"),
     xpAwarded: value.xpAwarded,
   };
 }
@@ -207,56 +274,85 @@ function parseTaskCompletionResponse(value: unknown): PathwayTaskCompletionRespo
 }
 
 function parseResources(value: unknown): PathwayResourcesDto {
-  if (!isRecord(value) || typeof value.pathwayId !== "string" || !Array.isArray(value.stages)) {
-    return invalidResponse();
+  if (!isRecord(value)) {
+    return invalidResponse("resources", "object with stages array", value);
   }
-  const stages = value.stages.map((stage) => {
-    if (
-      !isRecord(stage) ||
-      typeof stage.id !== "string" ||
-      typeof stage.title !== "string" ||
-      typeof stage.order !== "number" ||
-      !isRecord(stage.quiz) ||
-      typeof stage.quiz.status !== "string" ||
-      !Array.isArray(stage.steps)
-    ) {
-      return invalidResponse();
+  if (!Array.isArray(value.stages)) {
+    return invalidResponse("resources.stages", "array", value.stages);
+  }
+  const stages = value.stages.map((stage, stageIndex) => {
+    const stagePath = `stages[${stageIndex}]`;
+    const stageValue = isRecord(stage) ? stage : {};
+    if (!isRecord(stage)) logInvalidField(stagePath, "object", stage);
+    const stepValues = Array.isArray(stageValue.steps) ? stageValue.steps : [];
+    if (!Array.isArray(stageValue.steps)) {
+      logInvalidField(`${stagePath}.steps`, "array", stageValue.steps);
     }
-    const steps = stage.steps.map((step) => {
-      if (
-        !isRecord(step) ||
-        typeof step.id !== "string" ||
-        typeof step.title !== "string" ||
-        typeof step.order !== "number" ||
-        !["NOT_STARTED", "IN_PROGRESS", "COMPLETED"].includes(String(step.status)) ||
-        (step.completedAt !== null && typeof step.completedAt !== "string") ||
-        !Array.isArray(step.resources)
-      ) {
-        return invalidResponse();
+    const steps = stepValues.map((step, stepIndex) => {
+      const stepPath = `${stagePath}.steps[${stepIndex}]`;
+      const stepValue = isRecord(step) ? step : {};
+      if (!isRecord(step)) logInvalidField(stepPath, "object", step);
+      const rawStatus = stepValue.status;
+      const stepStatuses = ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"] as const;
+      const status = stepStatuses.includes(rawStatus as (typeof stepStatuses)[number])
+        ? rawStatus as (typeof stepStatuses)[number]
+        : (logInvalidField(`${stepPath}.status`, "known step status", rawStatus), "NOT_STARTED");
+      const resourceValues = Array.isArray(stepValue.resources)
+        ? stepValue.resources
+        : [];
+      if (!Array.isArray(stepValue.resources)) {
+        logInvalidField(`${stepPath}.resources`, "array", stepValue.resources);
       }
       return {
-        id: step.id,
-        title: step.title,
-        order: step.order,
-        status: step.status as "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED",
-        completedAt: step.completedAt,
-        resources: step.resources.map(parseResource),
+        id: stringOr(stepValue.id, `${stepPath}.id`, ""),
+        title: stringOr(stepValue.title, `${stepPath}.title`, ""),
+        order: numberOr(stepValue.order, `${stepPath}.order`, stepIndex + 1),
+        status,
+        completedAt: nullableString(
+          stepValue.completedAt,
+          `${stepPath}.completedAt`,
+        ),
+        resources: resourceValues.map((resource, resourceIndex) =>
+          parseResource(resource, `${stepPath}.resources[${resourceIndex}]`),
+        ),
       };
     });
+    const progressValue = isRecord(stageValue.progress) ? stageValue.progress : {};
+    if (!isRecord(stageValue.progress)) {
+      logInvalidField(`${stagePath}.progress`, "object", stageValue.progress);
+    }
+    const quizValue = isRecord(stageValue.quiz) ? stageValue.quiz : {};
+    if (!isRecord(stageValue.quiz)) {
+      logInvalidField(`${stagePath}.quiz`, "object", stageValue.quiz);
+    }
     return {
-      id: stage.id,
-      title: stage.title,
-      order: stage.order,
-      progress: parseStageProgress(stage.progress),
-      quiz: { status: stage.quiz.status },
+      id: stringOr(stageValue.id, `${stagePath}.id`, ""),
+      title: stringOr(stageValue.title, `${stagePath}.title`, ""),
+      order: numberOr(stageValue.order, `${stagePath}.order`, stageIndex + 1),
+      progress: {
+        completed: numberOr(progressValue.completed, `${stagePath}.progress.completed`, 0),
+        total: numberOr(progressValue.total, `${stagePath}.progress.total`, 0),
+        percentage: numberOr(progressValue.percentage, `${stagePath}.progress.percentage`, 0),
+      },
+      quiz: {
+        status: stringOr(quizValue.status, `${stagePath}.quiz.status`, "UNKNOWN"),
+      },
       steps,
     };
   });
-  if (!Array.isArray(value.optionalPaidCourses)) return invalidResponse();
+  const optionalPaidCourseValues = Array.isArray(value.optionalPaidCourses)
+    ? value.optionalPaidCourses
+    : [];
+  if (!Array.isArray(value.optionalPaidCourses)) {
+    logInvalidField("optionalPaidCourses", "array", value.optionalPaidCourses);
+  }
+  const pathwayId = stringOr(value.pathwayId, "pathwayId", "");
   return {
-    pathwayId: value.pathwayId,
+    pathwayId,
     stages,
-    optionalPaidCourses: value.optionalPaidCourses.map(parseResource),
+    optionalPaidCourses: optionalPaidCourseValues.map((resource, index) =>
+      parseResource(resource, `optionalPaidCourses[${index}]`),
+    ),
   };
 }
 
@@ -264,16 +360,21 @@ function parseTasks(value: unknown): PathwayTasksDto {
   if (!isRecord(value) || typeof value.pathwayId !== "string" || !Array.isArray(value.stages)) {
     return invalidResponse();
   }
-  const stages = value.stages.map((stage): PathwayTaskStageDto => {
+  const stages = value.stages.map((stage, stageIndex): PathwayTaskStageDto => {
     if (
       !isRecord(stage) ||
       typeof stage.id !== "string" ||
       typeof stage.title !== "string" ||
       typeof stage.order !== "number" ||
-      (stage.quiz !== null && (!isRecord(stage.quiz) || typeof stage.quiz.status !== "string")) ||
       !Array.isArray(stage.steps)
     ) {
       return invalidResponse();
+    }
+    const quiz = isRecord(stage.quiz) && typeof stage.quiz.status === "string"
+      ? { status: stage.quiz.status }
+      : null;
+    if (stage.quiz !== null && stage.quiz !== undefined && quiz === null) {
+      logInvalidField(`tasks.stages[${stageIndex}].quiz`, "object with string status | null", stage.quiz);
     }
     const steps = stage.steps.map((step) => {
       if (
@@ -281,19 +382,21 @@ function parseTasks(value: unknown): PathwayTasksDto {
         typeof step.id !== "string" ||
         typeof step.title !== "string" ||
         typeof step.order !== "number" ||
-        !["NOT_STARTED", "IN_PROGRESS", "COMPLETED"].includes(String(step.status)) ||
-        (step.completedAt !== null && typeof step.completedAt !== "string") ||
         !Array.isArray(step.tasks)
       ) {
         return invalidResponse();
       }
+      const stepStatuses = ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"] as const;
+      const status = stepStatuses.includes(step.status as (typeof stepStatuses)[number])
+        ? step.status as (typeof stepStatuses)[number]
+        : (logInvalidField(`tasks.stages[${stageIndex}].steps.${step.id}.status`, "known step status", step.status), "NOT_STARTED");
       return {
         id: step.id,
         title: step.title,
         order: step.order,
-        status: step.status as "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED",
-        completedAt: step.completedAt,
-        tasks: step.tasks.map(parseTask),
+        status,
+        completedAt: nullableString(step.completedAt, `tasks.stages[${stageIndex}].steps.${step.id}.completedAt`),
+        tasks: step.tasks.map((task, index) => parseTask(task, `tasks.stages[${stageIndex}].steps.${step.id}.tasks[${index}]`)),
       };
     });
     return {
@@ -301,7 +404,7 @@ function parseTasks(value: unknown): PathwayTasksDto {
       title: stage.title,
       order: stage.order,
       progress: parseStageProgress(stage.progress),
-      quiz: stage.quiz === null ? null : { status: (stage.quiz as Record<string, unknown>).status as string },
+      quiz,
       steps,
     };
   });
@@ -316,50 +419,49 @@ function parseResourceDetail(value: unknown): PathwayResourceDetailDto {
     typeof value.provider !== "string" ||
     typeof value.type !== "string" ||
     typeof value.costStatus !== "string" ||
-    (value.estimatedWeeks !== null && typeof value.estimatedWeeks !== "number") ||
     typeof value.isCompleted !== "boolean" ||
-    (value.completedAt !== null && typeof value.completedAt !== "string") ||
-    typeof value.lastCheckedDate !== "string" ||
-    (value.description !== null && typeof value.description !== "string") ||
     !Array.isArray(value.outcomes) ||
     !value.outcomes.every((outcome) => typeof outcome === "string") ||
-    typeof value.url !== "string" ||
-    (value.usageNote !== null && typeof value.usageNote !== "string")
+    typeof value.url !== "string"
   ) {
     return invalidResponse();
   }
   let nextTask: PathwayResourceDetailDto["nextTask"] = null;
-  if (value.nextTask !== null) {
+  if (value.nextTask !== null && value.nextTask !== undefined) {
     if (
       !isRecord(value.nextTask) ||
       typeof value.nextTask.id !== "string" ||
       typeof value.nextTask.title !== "string" ||
-      typeof value.nextTask.goal !== "string" ||
-      (value.nextTask.estimatedWeeks !== null && typeof value.nextTask.estimatedWeeks !== "number")
+      typeof value.nextTask.goal !== "string"
     ) {
-      return invalidResponse();
+      logInvalidField("resource.nextTask", "valid task object | null | undefined", value.nextTask);
+    } else {
+      nextTask = {
+        id: value.nextTask.id,
+        title: value.nextTask.title,
+        goal: value.nextTask.goal,
+        estimatedWeeks: nullableNumber(value.nextTask.estimatedWeeks, "resource.nextTask.estimatedWeeks"),
+      };
     }
-    nextTask = {
-      id: value.nextTask.id,
-      title: value.nextTask.title,
-      goal: value.nextTask.goal,
-      estimatedWeeks: value.nextTask.estimatedWeeks,
-    };
   }
+  const certificationCost = optionalNullableString(value.certificationCost, "resource.certificationCost");
+  const certificationCurrency = optionalNullableString(value.certificationCurrency, "resource.certificationCurrency");
   return {
     id: value.id,
     title: value.title,
     provider: value.provider,
     type: value.type,
     costStatus: value.costStatus,
-    estimatedWeeks: value.estimatedWeeks,
+    estimatedWeeks: nullableNumber(value.estimatedWeeks, "resource.estimatedWeeks"),
     isCompleted: value.isCompleted,
-    completedAt: value.completedAt,
-    lastCheckedDate: value.lastCheckedDate,
-    description: value.description,
+    completedAt: nullableString(value.completedAt, "resource.completedAt"),
+    lastCheckedDate: nullableString(value.lastCheckedDate, "resource.lastCheckedDate"),
+    ...(certificationCost === undefined ? {} : { certificationCost }),
+    ...(certificationCurrency === undefined ? {} : { certificationCurrency }),
+    description: nullableString(value.description, "resource.description"),
     outcomes: value.outcomes,
     url: value.url,
-    usageNote: value.usageNote,
+    usageNote: nullableString(value.usageNote, "resource.usageNote"),
     nextTask,
   };
 }
@@ -370,12 +472,10 @@ function parseTaskDetail(value: unknown): PathwayTaskDetailDto {
     typeof value.id !== "string" ||
     typeof value.title !== "string" ||
     typeof value.goal !== "string" ||
-    (value.estimatedWeeks !== null && typeof value.estimatedWeeks !== "number") ||
     typeof value.isCompleted !== "boolean" ||
     typeof value.checklistChecked !== "number" ||
     typeof value.checklistTotal !== "number" ||
     typeof value.stepId !== "string" ||
-    (value.completedAt !== null && typeof value.completedAt !== "string") ||
     !Array.isArray(value.whatToMake) ||
     !value.whatToMake.every((item) => typeof item === "string") ||
     !Array.isArray(value.hints) ||
@@ -389,9 +489,9 @@ function parseTaskDetail(value: unknown): PathwayTaskDetailDto {
     id: value.id,
     title: value.title,
     goal: value.goal,
-    estimatedWeeks: value.estimatedWeeks,
+    estimatedWeeks: nullableNumber(value.estimatedWeeks, "task.estimatedWeeks"),
     isCompleted: value.isCompleted,
-    completedAt: value.completedAt,
+    completedAt: nullableString(value.completedAt, "task.completedAt"),
     checklistChecked: value.checklistChecked,
     checklistTotal: value.checklistTotal,
     stepId: value.stepId,
@@ -402,11 +502,11 @@ function parseTaskDetail(value: unknown): PathwayTaskDetailDto {
         !isRecord(item) ||
         typeof item.id !== "string" ||
         typeof item.text !== "string" ||
-        typeof item.isChecked !== "boolean" || (item.checkedAt !== null && typeof item.checkedAt !== "string")
+        typeof item.isChecked !== "boolean"
       ) {
         return invalidResponse();
       }
-      return { id: item.id, text: item.text, isChecked: item.isChecked, checkedAt: item.checkedAt };
+      return { id: item.id, text: item.text, isChecked: item.isChecked, checkedAt: nullableString(item.checkedAt, "task.checklist.checkedAt") };
     }),
     helpfulLinks: value.helpfulLinks.map((item) => {
       if (
@@ -627,8 +727,8 @@ export class PathwayLearningApi {
       `/api/v1/pathways/${encodeURIComponent(pathwayId)}/tasks/${encodeURIComponent(taskId)}/checklist/${encodeURIComponent(itemId)}`,
       { method: "PUT", requiresAuth: true, body: { checked } },
     );
-    if (!isRecord(response) || typeof response.itemId !== "string" || typeof response.taskId !== "string" || typeof response.checked !== "boolean" || (response.checkedAt !== null && typeof response.checkedAt !== "string") || typeof response.checklistChecked !== "number" || typeof response.checklistTotal !== "number") return invalidResponse();
-    return { itemId: response.itemId, taskId: response.taskId, checked: response.checked, checkedAt: response.checkedAt, checklistChecked: response.checklistChecked, checklistTotal: response.checklistTotal };
+    if (!isRecord(response) || typeof response.itemId !== "string" || typeof response.taskId !== "string" || typeof response.checked !== "boolean" || typeof response.checklistChecked !== "number" || typeof response.checklistTotal !== "number") return invalidResponse();
+    return { itemId: response.itemId, taskId: response.taskId, checked: response.checked, checkedAt: nullableString(response.checkedAt, "checklist.checkedAt"), checklistChecked: response.checklistChecked, checklistTotal: response.checklistTotal };
   }
 
   async getStageQuiz(pathwayId: string, stageId: string): Promise<StageQuizDto> {

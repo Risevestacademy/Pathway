@@ -46,8 +46,9 @@ describe("pathway resources and resource detail", () => {
     expect(screen.getByTestId("resources-loading")).toBeTruthy();
     loading.unmount();
     const retry = jest.fn();
-    mockResourcesQuery.mockReturnValue({ data: null, status: "error", errorMessage: "offline", retry } as never);
+    mockResourcesQuery.mockReturnValue({ data: null, status: "error", errorMessage: "offline", errorStatus: 404, debugErrorMessage: "Request failed", retry } as never);
     render(<PathwayResourcesTab {...resourceProps()} />);
+    if (__DEV__) expect(screen.getByTestId("resources-dev-error").props.children).toContain("Status: 404");
     fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalled();
     mockResourcesQuery.mockReturnValue({ data: { pathwayId: "path-1", stages: [], optionalPaidCourses: [] }, status: "success", retry: jest.fn() } as never);
@@ -59,6 +60,31 @@ describe("pathway resources and resource detail", () => {
     expect(screen.getByText(/Checked.*Sep 11, 2026/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "View details" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Take quiz" })).toBeTruthy();
+  });
+
+  it("hides nullable duration and last-checked values on the resources tab", () => {
+    const data = makeData();
+    const resource = {
+      ...data.resources.stages[0].steps[0].resources[0],
+      estimatedWeeks: null,
+      lastCheckedDate: null,
+    };
+    const resources = {
+      ...data.resources,
+      stages: [{
+        ...data.resources.stages[0],
+        steps: [{
+          ...data.resources.stages[0].steps[0],
+          resources: [resource],
+        }],
+      }],
+    };
+    mockResourcesQuery.mockReturnValue({ data: resources, status: "success", retry: jest.fn() } as never);
+
+    render(<PathwayResourcesTab {...resourceProps()} />);
+
+    expect(screen.queryByText(/weeks?/i)).toBeNull();
+    expect(screen.queryByText(/checked/i)).toBeNull();
   });
 
   it("shows optional paid suggestions and navigates to Opportunities", () => {
@@ -117,6 +143,33 @@ describe("pathway resources and resource detail", () => {
     expect(screen.getByText(/Understand design/)).toBeTruthy();
     fireEvent.press(screen.getByRole("link", { name: "Report a problem with this resource" }));
     expect(navigationMock.navigate).toHaveBeenCalledWith("Feedback", expect.objectContaining({ initialDescription: expect.stringContaining("Resource: Basics article") }));
+  });
+
+  it("hides nullable duration and last-checked values in resource details", async () => {
+    mockPathwayDetails.mockReturnValue({ data: metadata, status: "success" } as never);
+    learningApi.getResource.mockResolvedValue({
+      id: "resource-1",
+      title: "Basics article",
+      provider: "Example",
+      type: "ARTICLE",
+      costStatus: "FREE",
+      estimatedWeeks: null,
+      isCompleted: false,
+      completedAt: null,
+      lastCheckedDate: null,
+      description: null,
+      outcomes: [],
+      url: "https://example.com",
+      usageNote: null,
+      nextTask: null,
+    });
+    const route = { params: { pathwayId: "path-1", resourceId: "resource-1", stepId: "step-1", stageTitle: "Foundations", stepTitle: "Learn basics" } } as never;
+
+    render(<ResourceDetailScreen navigation={navigation} route={route} />);
+
+    expect(await screen.findByText("What it covers")).toBeTruthy();
+    expect(screen.queryByText(/weeks?/i)).toBeNull();
+    expect(screen.queryByText(/last checked/i)).toBeNull();
   });
 
   it("shows the withdrawn/unavailable variant with retry", async () => {

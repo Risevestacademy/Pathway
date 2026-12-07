@@ -5,6 +5,7 @@ export class ApiRequestError extends Error {
     public readonly status: number,
     message: string,
     public readonly kind: "network" | "http" | "invalid-response" = "http",
+    public readonly responseBody?: string,
   ) {
     super(message);
     this.name = "ApiRequestError";
@@ -75,6 +76,31 @@ export async function apiRequest<T>(
   };
 
   let response = await send(accessToken);
+  const isPathwayResourcesRequest =
+    /^\/api\/v1\/pathways\/[^/]+\/resources$/.test(path);
+  const logPathwayResourcesResponse = (result: Response) => {
+    if (__DEV__ && isPathwayResourcesRequest) {
+      console.info("[pathway-resources] HTTP response", {
+        url,
+        status: result.status,
+      });
+    }
+  };
+  const makeHttpError = async (
+    result: Response,
+    message = "Request failed",
+  ): Promise<ApiRequestError> => {
+    const responseBody = __DEV__ ? await result.text() : undefined;
+    if (__DEV__ && isPathwayResourcesRequest) {
+      console.error("[pathway-resources] HTTP error body", {
+        url,
+        status: result.status,
+        body: responseBody,
+      });
+    }
+    return new ApiRequestError(result.status, message, "http", responseBody);
+  };
+  logPathwayResourcesResponse(response);
   const isAuthSessionRequest =
     path === "/api/v1/auth/login" || path === "/api/v1/auth/verify-email";
   if (__DEV__ && isAuthSessionRequest) {
@@ -89,23 +115,24 @@ export async function apiRequest<T>(
       sessionGeneration !== undefined &&
       authTransport.getSessionGeneration?.() !== sessionGeneration
     ) {
-      throw new ApiRequestError(401, "Authentication required");
+      throw await makeHttpError(response, "Authentication required");
     }
     const refreshedToken = await authTransport.refreshAccessToken(accessToken);
     if (!refreshedToken) {
-      throw new ApiRequestError(401, "Authentication required");
+      throw await makeHttpError(response, "Authentication required");
     }
     if (
       sessionGeneration !== undefined &&
       authTransport.getSessionGeneration?.() !== sessionGeneration
     ) {
-      throw new ApiRequestError(401, "Authentication required");
+      throw await makeHttpError(response, "Authentication required");
     }
     response = await send(refreshedToken);
+    logPathwayResourcesResponse(response);
   }
 
   if (!response.ok) {
-    throw new ApiRequestError(response.status, "Request failed");
+    throw await makeHttpError(response);
   }
 
   if (response.status === 204) {

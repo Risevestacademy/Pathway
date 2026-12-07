@@ -38,6 +38,7 @@ export interface DashboardQuerySnapshot<T> {
   isError: boolean;
   errorMessage: string | null;
   errorStatus: number | null;
+  debugErrorMessage?: string | null;
   updatedAt: number | null;
 }
 
@@ -68,6 +69,7 @@ function createRecord<T>(): QueryRecord<T> {
       isError: false,
       errorMessage: null,
       errorStatus: null,
+      debugErrorMessage: null,
       updatedAt: null,
     },
     listeners: new Set(),
@@ -147,6 +149,7 @@ async function loadQuery<T>(
     fetchStatus: "fetching",
     errorMessage: null,
     errorStatus: null,
+    debugErrorMessage: null,
   });
 
   const request = (async () => {
@@ -160,6 +163,7 @@ async function loadQuery<T>(
         fetchStatus: "idle",
         errorMessage: null,
         errorStatus: null,
+        debugErrorMessage: null,
         updatedAt: Date.now(),
       });
     } catch (error) {
@@ -169,6 +173,11 @@ async function loadQuery<T>(
         status: record.snapshot.data === null ? "error" : "success",
         fetchStatus: "idle",
         ...info,
+        debugErrorMessage: __DEV__
+          ? error instanceof Error
+            ? error.message
+            : String(error)
+          : null,
       });
     } finally {
       if (record.requestGeneration === generation) record.request = null;
@@ -490,7 +499,20 @@ export function usePathwayProgress(pathwayId: string | null) {
 export function usePathwayResources(pathwayId: string | null, enabled = true) {
   const fetcher = useCallback(async () => {
     if (!pathwayId) throw new Error("A pathway is required.");
-    return pathwayLearningApi.getResources(pathwayId);
+    try {
+      return await pathwayLearningApi.getResources(pathwayId);
+    } catch (error) {
+      if (__DEV__) {
+        console.error("[pathway-resources] hook error", {
+          pathwayId,
+          status: error instanceof ApiRequestError ? error.status : null,
+          message: error instanceof Error ? error.message : String(error),
+          responseBody:
+            error instanceof ApiRequestError ? error.responseBody : undefined,
+        });
+      }
+      throw error;
+    }
   }, [pathwayId]);
   const mergeResources = useCallback((resources: PathwayResourcesDto) => {
     if (!pathwayId) return;

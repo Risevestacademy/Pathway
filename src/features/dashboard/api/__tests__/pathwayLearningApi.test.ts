@@ -85,6 +85,204 @@ describe("PathwayLearningApi", () => {
     );
   });
 
+  it("normalizes nullable and missing resource fields", async () => {
+    fetchMock.mockResolvedValue(
+      response({
+        pathwayId: "pathway-1",
+        stages: [
+          {
+            id: "stage-1",
+            title: "Foundations",
+            order: 1,
+            progress: { completed: 0, total: 1, percentage: 0 },
+            quiz: { status: "NOT_TAKEN" },
+            steps: [
+              {
+                id: "step-1",
+                title: "Learn HTML",
+                order: 1,
+                status: "NOT_STARTED",
+                resources: [
+                  {
+                    id: "resource-1",
+                    title: "HTML Basics",
+                    provider: "Example",
+                    type: "COURSE",
+                    costStatus: "FREE",
+                    isCompleted: false,
+                    lastCheckedDate: null,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    await expect(pathwayLearningApi.getResources("pathway-1")).resolves.toMatchObject({
+      stages: [
+        {
+          steps: [
+            {
+              completedAt: null,
+              resources: [
+                {
+                  estimatedWeeks: null,
+                  completedAt: null,
+                  lastCheckedDate: null,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      optionalPaidCourses: [],
+    });
+  });
+
+  it("accepts an empty resources stage list", async () => {
+    fetchMock.mockResolvedValue(response({ pathwayId: "pathway-1", stages: [] }));
+
+    await expect(pathwayLearningApi.getResources("pathway-1")).resolves.toEqual({
+      pathwayId: "pathway-1",
+      stages: [],
+      optionalPaidCourses: [],
+    });
+  });
+
+  it("accepts stages with empty step and resource arrays", async () => {
+    fetchMock.mockResolvedValue(
+      response({
+        pathwayId: "pathway-1",
+        stages: [
+          {
+            id: "stage-1",
+            title: "Empty stage",
+            order: 1,
+            progress: { completed: 0, total: 0, percentage: 0 },
+            quiz: { status: "NOT_TAKEN" },
+            steps: [],
+          },
+          {
+            id: "stage-2",
+            title: "Stage with empty resources",
+            order: 2,
+            progress: { completed: 0, total: 1, percentage: 0 },
+            quiz: { status: "NOT_TAKEN" },
+            steps: [
+              {
+                id: "step-1",
+                title: "Learn HTML",
+                order: 1,
+                status: "NOT_STARTED",
+                resources: [],
+              },
+            ],
+          },
+        ],
+        optionalPaidCourses: [],
+      }),
+    );
+
+    await expect(pathwayLearningApi.getResources("pathway-1")).resolves.toMatchObject({
+      stages: [
+        { steps: [] },
+        { steps: [{ resources: [] }] },
+      ],
+      optionalPaidCourses: [],
+    });
+  });
+
+  it("normalizes malformed optional resource fields instead of rejecting the payload", async () => {
+    fetchMock.mockResolvedValue(
+      response({
+        pathwayId: "pathway-1",
+        stages: [
+          {
+            id: "stage-1",
+            title: "Foundations",
+            order: 1,
+            progress: { completed: 0, total: 1, percentage: 0 },
+            quiz: { status: "NOT_TAKEN" },
+            steps: [
+              {
+                id: "step-1",
+                title: "Learn HTML",
+                order: 1,
+                status: "NOT_STARTED",
+                resources: [
+                  {
+                    id: "resource-1",
+                    title: "HTML Basics",
+                    provider: "Example",
+                    type: "COURSE",
+                    costStatus: "FREE",
+                    estimatedWeeks: "unknown",
+                    isCompleted: false,
+                    completedAt: 123,
+                    lastCheckedDate: {},
+                    certificationCost: 150,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        optionalPaidCourses: [],
+      }),
+    );
+
+    await expect(pathwayLearningApi.getResources("pathway-1")).resolves.toMatchObject({
+      stages: [
+        {
+          steps: [
+            {
+              resources: [
+                {
+                  estimatedWeeks: null,
+                  completedAt: null,
+                  lastCheckedDate: null,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("falls back to NOT_STARTED for an unknown resource step status", async () => {
+    fetchMock.mockResolvedValue(
+      response({
+        pathwayId: "pathway-1",
+        stages: [
+          {
+            id: "stage-1",
+            title: "Foundations",
+            order: 1,
+            progress: { completed: 0, total: 0, percentage: 0 },
+            quiz: { status: "NOT_TAKEN" },
+            steps: [
+              {
+                id: "step-1",
+                title: "Learn HTML",
+                order: 1,
+                status: "NEW_BACKEND_STATUS",
+                resources: [],
+              },
+            ],
+          },
+        ],
+        optionalPaidCourses: [],
+      }),
+    );
+
+    await expect(pathwayLearningApi.getResources("pathway-1")).resolves.toMatchObject({
+      stages: [{ steps: [{ status: "NOT_STARTED" }] }],
+    });
+  });
+
   it("marks a step complete using the pathway completion endpoint", async () => {
     fetchMock.mockResolvedValue(response({
       stepId: "step-1",

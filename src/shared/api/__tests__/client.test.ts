@@ -5,6 +5,7 @@ function response(status: number, body: unknown = {}): Response {
     ok: status >= 200 && status < 300,
     status,
     json: async () => body,
+    text: async () => typeof body === "string" ? body : JSON.stringify(body),
   } as Response;
 }
 
@@ -71,5 +72,21 @@ describe("authenticated API requests", () => {
 
     expect(refreshAccessToken).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("includes failed response text on API errors in development", async () => {
+    configureApiAuth({
+      getAccessToken: () => "access-token",
+      refreshAccessToken: jest.fn(),
+    });
+    fetchMock.mockResolvedValue(response(404, { message: "Pathway not found" }));
+
+    await expect(
+      apiRequest("/api/v1/pathways/missing/resources", { requiresAuth: true }),
+    ).rejects.toMatchObject({
+      status: 404,
+      message: "Request failed",
+      responseBody: __DEV__ ? '{"message":"Pathway not found"}' : undefined,
+    });
   });
 });

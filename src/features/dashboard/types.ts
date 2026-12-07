@@ -253,7 +253,9 @@ export interface PathwayStageResourceDto {
   estimatedWeeks: number | null;
   isCompleted: boolean;
   completedAt: string | null;
-  lastCheckedDate: string;
+  lastCheckedDate: string | null;
+  certificationCost?: string | null;
+  certificationCurrency?: string | null;
 }
 
 export interface PathwayStageTaskDto {
@@ -319,7 +321,9 @@ export interface PathwayResourceDetailDto {
   estimatedWeeks: number | null;
   isCompleted: boolean;
   completedAt: string | null;
-  lastCheckedDate: string;
+  lastCheckedDate: string | null;
+  certificationCost?: string | null;
+  certificationCurrency?: string | null;
   description: string | null;
   outcomes: string[];
   url: string;
