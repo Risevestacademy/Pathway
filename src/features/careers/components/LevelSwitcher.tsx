@@ -16,6 +16,7 @@ export function LevelSwitcher({ selected, onSelect }: Props) {
   return (
     <ScrollView
       horizontal
+      style={styles.scroll}
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.row}
       testID="level-switcher"
@@ -42,7 +43,8 @@ export function LevelSwitcher({ selected, onSelect }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { gap: spacing.sm, paddingBottom: spacing.lg },
+  scroll: { flexGrow: 0, flexShrink: 0 },
+  row: { gap: spacing.sm, paddingBottom: spacing.lg, alignItems: "center" },
   pill: {
     backgroundColor: colors.surface,
     borderRadius: radius.pill,
