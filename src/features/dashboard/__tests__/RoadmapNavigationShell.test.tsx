@@ -25,6 +25,18 @@ jest.mock("../screens/PathwayResourcesTab", () => ({
     return <MockText>Resources tab content</MockText>;
   },
 }));
+jest.mock("../screens/PracticeTasksTab", () => ({
+  PracticeTasksTab: () => {
+    const { Text: MockText } = jest.requireActual<typeof import("react-native")>("react-native");
+    return <MockText>Practice tasks tab content</MockText>;
+  },
+}));
+jest.mock("../screens/PathwayProgressTab", () => ({
+  PathwayProgressTab: () => {
+    const { Text: MockText } = jest.requireActual<typeof import("react-native")>("react-native");
+    return <MockText>Progress tab content</MockText>;
+  },
+}));
 jest.mock("@features/careers/screens/SkillCheckScreen", () => ({
   SkillCheckScreen: () => {
     const { Text: MockText } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -109,7 +121,7 @@ describe("Roadmap navigation shell", () => {
     expect(screen.queryByText("Remove pathway")).toBeNull();
   });
 
-  it("renders the pathway detail tabs as selectable and horizontally scrollable navigation", () => {
+  it("keeps all pathway detail tab labels visible and selectable", () => {
     mockUseDetails.mockReturnValue({
       status: "success",
       data: { id: "path-1", career: { id: "career-1", title: "Designer", description: null, retired: false, stageCount: 0, stepCount: 8, resourceCount: 0 }, progress: { completed: 4, total: 8, percentage: 50, selfReported: true, nextStepId: null }, stages: [] },
@@ -124,11 +136,14 @@ describe("Roadmap navigation shell", () => {
     );
     expect(screen.getByText("50%")).toBeTruthy();
     expect(screen.getByText("4 of 8 steps")).toBeTruthy();
-    const resourcesTab = screen.getByRole("tab", { name: "Resources" });
-    fireEvent.press(resourcesTab);
-    expect(resourcesTab.props.accessibilityState).toEqual({ selected: true });
-    expect(screen.getByText("Resources tab content")).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Practice tasks" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Progress" })).toBeTruthy();
+    const tabNames = ["Overview", "Resources", "Practice tasks", "Progress"];
+    for (const activeTab of tabNames) {
+      const tab = screen.getByRole("tab", { name: activeTab });
+      fireEvent.press(tab);
+      expect(tab.props.accessibilityState).toEqual({ selected: true });
+      tabNames.forEach((name) => expect(screen.getByRole("tab", { name })).toBeTruthy());
+      if (activeTab === "Resources") expect(screen.getByText("Resources tab content")).toBeTruthy();
+      if (activeTab === "Practice tasks") expect(screen.getByText("Practice tasks tab content")).toBeTruthy();
+    }
   });
 });

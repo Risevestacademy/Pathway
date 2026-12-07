@@ -1,5 +1,5 @@
 import React from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@app/navigation/types";
@@ -70,7 +70,7 @@ export function PathwayDetailShellScreen({ navigation, route }: Props) {
                 <Text style={styles.careerTitle}>{pathway?.career.title ?? route.params.careerTitle ?? "Pathway"}</Text>
               </View>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll} contentContainerStyle={styles.tabs} accessibilityRole="tablist">
+            <View style={styles.tabBar} accessibilityRole="tablist">
               {TABS.map((tab) => (
                 <Pressable
                   key={tab}
@@ -82,7 +82,7 @@ export function PathwayDetailShellScreen({ navigation, route }: Props) {
                   <Text style={[styles.tabText, selectedTab === tab && styles.tabTextSelected]}>{tab}</Text>
                 </Pressable>
               ))}
-            </ScrollView>
+            </View>
             {selectedTab === "Overview" && pathway ? (
               <PathwayOverviewTab
                 pathway={pathway}
@@ -143,11 +143,10 @@ const styles = StyleSheet.create({
   careerCopy: { flex: 1 },
   eyebrow: { ...typography.caption, color: colors.primaryDark, letterSpacing: 0.8 },
   careerTitle: { ...typography.title, color: colors.text, marginTop: spacing.xs },
-  tabScroll: { flexGrow: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  tabs: { paddingHorizontal: spacing.lg, gap: spacing.lg },
-  tab: { paddingVertical: spacing.md, borderBottomWidth: 2, borderBottomColor: "transparent" },
+  tabBar: { flexDirection: "row", alignItems: "stretch", paddingHorizontal: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  tab: { flex: 1, minWidth: 0, minHeight: 56, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.xs, paddingVertical: spacing.sm, borderBottomWidth: 2, borderBottomColor: "transparent" },
   tabSelected: { borderBottomColor: colors.primary },
-  tabText: { ...typography.bodyMedium, color: colors.textSecondary },
+  tabText: { ...typography.bodyMedium, color: colors.textSecondary, textAlign: "center", flexShrink: 1 },
   tabTextSelected: { color: colors.primary, fontWeight: "700" },
   placeholder: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xl },
   placeholderTitle: { ...typography.sectionTitle, color: colors.text, marginBottom: spacing.sm },
