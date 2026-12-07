@@ -79,6 +79,12 @@ export class GoogleSignInService {
 
     let response: SignInResponse;
     try {
+      try {
+        await GoogleSignin.signOut();
+      } catch {
+        // Clearing a prior native Google session is best-effort; still show sign-in.
+      }
+
       response = await GoogleSignin.signIn();
     } catch (error) {
       const nativeCode =
@@ -88,6 +94,7 @@ export class GoogleSignInService {
         (typeof error.code === "string" || typeof error.code === "number")
           ? String(error.code)
           : null;
+      if (nativeCode === "SIGN_IN_CANCELLED") return null;
       if (nativeCode === "10" || nativeCode === "DEVELOPER_ERROR") {
         throw new GoogleSignInError(
           "configuration",
@@ -102,6 +109,12 @@ export class GoogleSignInService {
       );
     }
     if (response.type === "cancelled") return null;
+
+    if (__DEV__) {
+      console.info("[auth-trace] google:account-selected", {
+        email: response.data.user.email,
+      });
+    }
 
     const idToken = response.data.idToken;
     if (!idToken) {

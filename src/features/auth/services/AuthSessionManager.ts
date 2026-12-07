@@ -1,4 +1,5 @@
 import { ApiRequestError, configureApiAuth } from "@shared/api/client";
+import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import { authApi } from "../api/authApi";
 import type {
   AuthSessionResponse,
@@ -279,6 +280,12 @@ export class AuthSessionManager {
     const cleanup = this.clearLocalSessionForGeneration(generation);
     const revocation = refreshToken ? this.revokeSession(refreshToken) : Promise.resolve();
     const [cleanupResult, revocationResult] = await Promise.allSettled([cleanup, revocation]);
+
+    try {
+      await GoogleSignin.signOut();
+    } catch (error) {
+      console.warn("Google sign-out failed; continuing app logout.", error);
+    }
 
     if (cleanupResult.status === "rejected" && revocationResult.status === "rejected") {
       throw new LogoutAndCleanupError(revocationResult.reason, cleanupResult.reason);
