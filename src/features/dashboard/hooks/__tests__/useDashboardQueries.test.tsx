@@ -73,8 +73,8 @@ function LazyPathwayProbe() {
   const [tab, setTab] = React.useState("Overview");
   const progress = usePathwayProgress("lazy-pathway");
   const resources = usePathwayResources("lazy-pathway", tab === "Resources");
-  const tasks = usePathwayTasks("lazy-pathway", tab === "Practice tasks");
-  return <View><Text testID="lazy-status">{progress.status}:{resources.status}:{tasks.status}</Text><Pressable onPress={() => setTab("Resources")}><Text>Resources</Text></Pressable><Pressable onPress={() => setTab("Practice tasks")}><Text>Practice tasks</Text></Pressable></View>;
+  const tasks = usePathwayTasks("lazy-pathway", tab === "Practicals");
+  return <View><Text testID="lazy-status">{progress.status}:{resources.status}:{tasks.status}</Text><Pressable onPress={() => setTab("Resources")}><Text>Resources</Text></Pressable><Pressable onPress={() => setTab("Practicals")}><Text>Practicals</Text></Pressable></View>;
 }
 
 function renderProbe() {
@@ -393,7 +393,7 @@ describe("pathway endpoint loading", () => {
     fireEvent.press(view.getByText("Resources"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(fetchMock.mock.calls[1][0]).toContain("/api/v1/pathways/lazy-pathway/resources");
-    fireEvent.press(view.getByText("Practice tasks"));
+    fireEvent.press(view.getByText("Practicals"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(fetchMock.mock.calls[2][0]).toContain("/api/v1/pathways/lazy-pathway/tasks");
   });

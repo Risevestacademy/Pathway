@@ -14,6 +14,7 @@ import { LearningStepScreen } from "@features/dashboard/screens/LearningStepScre
 import { PathwayDetailShellScreen } from "@features/dashboard/screens/PathwayDetailShellScreen";
 import { ResourceDetailScreen } from "@features/dashboard/screens/ResourceDetailScreen";
 import { PracticeTaskBriefScreen } from "@features/dashboard/screens/PracticeTaskBriefScreen";
+import { StageQuizScreen } from "@features/dashboard/screens/StageQuizScreen";
 import {
   OpportunitiesTabScreen,
   PathwayTabScreen,
@@ -147,6 +148,7 @@ export function RootNavigator() {
           <Stack.Screen name="PathwayDetail" component={PathwayDetailShellScreen} />
           <Stack.Screen name="ResourceDetail" component={ResourceDetailScreen} />
           <Stack.Screen name="PracticeTaskDetail" component={PracticeTaskBriefScreen} />
+          <Stack.Screen name="StageQuiz" component={StageQuizScreen} />
           <Stack.Screen name="Opportunities" component={OpportunitiesTabScreen} />
           <Stack.Screen name="OpportunityDetail" component={OpportunityDetailScreen} />
           <Stack.Screen name="Saved" component={SavedPathwaysScreen} />

@@ -121,6 +121,7 @@ describe("ProfileApi", () => {
   });
 
   it("uses a signed Cloudinary upload and returns its secure URL", async () => {
+    const appendSpy = jest.spyOn(FormData.prototype, "append");
     fetchMock
       .mockResolvedValueOnce(
         response({
@@ -129,7 +130,6 @@ describe("ProfileApi", () => {
           timestamp: 1700000000,
           signature: "signed-value",
           folder: "avatars/user-1",
-          uploadPreset: "avatar-preset",
         }),
       )
       .mockResolvedValueOnce(response({ secure_url: "https://images.example/avatar.jpg" }));
@@ -158,5 +158,22 @@ describe("ProfileApi", () => {
       "https://api.cloudinary.com/v1_1/pathway-cloud/image/upload",
       expect.objectContaining({ method: "POST" }),
     );
+    expect(appendSpy.mock.calls.map(([key]) => key)).toEqual([
+      "file",
+      "api_key",
+      "timestamp",
+      "signature",
+      "folder",
+    ]);
+    expect(appendSpy).toHaveBeenNthCalledWith(
+      1,
+      "file",
+      expect.objectContaining({
+        uri: "file:///avatar.jpg",
+        name: "avatar.jpg",
+        type: "image/jpeg",
+      }),
+    );
+    appendSpy.mockRestore();
   });
 });

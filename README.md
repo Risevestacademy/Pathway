@@ -59,14 +59,14 @@ The store is created via `createCareersStore(repository)` so tests inject mocks.
   authenticated pathway mutation endpoints. Skill Check loads available stage
   quizzes and submits answer IDs without exposing correct answers until the
   backend returns the result.
-- XP, streak, goals, projects, activity, trophies, and completed-lane totals do
-  not currently have dashboard endpoints. Development uses deterministic
-  fixtures for those sections; set `EXPO_PUBLIC_DASHBOARD_FIXTURE=existing` to
-  preview the populated reference state. Production displays unavailable values
-  instead of treating missing or failed data as zero.
-- The backend currently exposes no definition or metric for completed lanes.
-  Lane totals therefore remain a development-only fixture value and must not be
-  inferred from pathway steps.
+- XP, streak, goals, projects, and activity do not currently have dashboard
+  endpoints. Quiz XP and earned quiz-tier trophies are stored per user on the
+  device and do not sync across devices. Development uses deterministic
+  fixtures for other dashboard sections; set
+  `EXPO_PUBLIC_DASHBOARD_FIXTURE=existing` to preview the populated reference
+  state.
+- The Lanes Completed card derives its count from saved-pathway progress. A
+  pathway counts when it has at least one step and all steps are complete.
 - Opportunities load verified listings from `GET /api/v1/opportunities`, with
   optional authentication for saved-state badges and filters for type, career,
   search, pagination, and saved listings. Detail pages use

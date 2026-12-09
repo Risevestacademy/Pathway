@@ -62,6 +62,13 @@ describe("pathway resources and resource detail", () => {
     expect(screen.getByRole("button", { name: "Take quiz" })).toBeTruthy();
   });
 
+  it("passes the selected stage to the quiz entry callback", () => {
+    const onShowQuiz = jest.fn();
+    render(<PathwayResourcesTab {...resourceProps()} onShowQuiz={onShowQuiz} />);
+    fireEvent.press(screen.getByRole("button", { name: "Take quiz" }));
+    expect(onShowQuiz).toHaveBeenCalledWith("stage-1", "Foundations");
+  });
+
   it("hides nullable duration and last-checked values on the resources tab", () => {
     const data = makeData();
     const resource = {
@@ -113,7 +120,7 @@ describe("pathway resources and resource detail", () => {
     await waitFor(() => expect(screen.getByText(/Step 1 complete/)).toBeTruthy());
     expect(update.mock.calls.map((call) => [call[2], call[3], call[4]])).toEqual([["resource", "resource-1", true], ["step", "step-1", true]]);
     expect(screen.getByText(/Resource: Basics article/)).toBeTruthy();
-    expect(screen.getByText(/Practice task: not ticked/)).toBeTruthy();
+    expect(screen.getByText(/Practical: not ticked/)).toBeTruthy();
     expect(screen.getByText("1 of 2 steps complete")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Next Step: Design practice" })).toBeTruthy();
   });

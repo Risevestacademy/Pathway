@@ -80,7 +80,7 @@ export function PracticeTaskBriefScreen({ navigation, route }: Props) {
 
   return <DashboardScreenFrame activeTab="Pathway" onSelectTab={(tab) => navigateToDashboardTab(navigation, tab)}>
     <View style={styles.screen}>
-      <View style={styles.topRow}><Pressable accessibilityRole="button" accessibilityLabel="Go back to practice tasks" onPress={() => navigation.goBack()} style={styles.back}><Text style={styles.backText}>‹  Back</Text></Pressable><View style={styles.progressPill}><Text style={styles.pillText}>{pathwayQuery.data?.progress?.percentage ?? 0}%</Text><Text style={styles.pillText}>{pathwayQuery.data?.progress?.completed ?? 0} of {pathwayQuery.data?.progress?.total ?? 0} steps</Text></View></View>
+      <View style={styles.topRow}><Pressable accessibilityRole="button" accessibilityLabel="Go back to practicals" onPress={() => navigation.goBack()} style={styles.back}><Text style={styles.backText}>‹  Back</Text></Pressable><View style={styles.progressPill}><Text style={styles.pillText}>{pathwayQuery.data?.progress?.percentage ?? 0}%</Text><Text style={styles.pillText}>{pathwayQuery.data?.progress?.completed ?? 0} of {pathwayQuery.data?.progress?.total ?? 0} steps</Text></View></View>
       {status === "loading" ? <View style={styles.center} testID="task-brief-loading"><ActivityIndicator color={colors.primary} /><Text style={styles.body}>Loading task brief…</Text></View> : status === "error" ? <ErrorState title="Task brief unavailable" message={failedLoad} onRetry={() => void load()} /> : task ? <ScrollView contentContainerStyle={styles.content} testID="practice-task-brief">
         <Text style={styles.breadcrumb}>{stageTitle} · Step {stepOrder} · {stepTitle}</Text>
         <Text style={styles.title}>{task.title}</Text>
@@ -99,7 +99,7 @@ export function PracticeTaskBriefScreen({ navigation, route }: Props) {
           {taskFailed ? <Text accessibilityRole="alert" style={styles.error}>Could not save your change. Please try again.</Text> : null}
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: savingTask || !pathwayQuery.data || !progressQuery.data, busy: savingTask }} disabled={savingTask || !pathwayQuery.data || !progressQuery.data} onPress={() => void markTaskDone()} style={[styles.primary, task.isCompleted && styles.doneButton]}><Text style={styles.primaryText}>{savingTask ? "Saving…" : task.isCompleted ? "Undo task completion" : "Mark task as done"}</Text></Pressable>
           {task.isCompleted ? <Text style={styles.muted}>Marked complete by you on {formatCompletionDate(task.completedAt) ?? "an earlier date"}</Text> : null}
-          <Pressable accessibilityRole="link" onPress={() => navigation.navigate("Feedback", { initialDescription: `Practice task problem report\nTask: ${task.title}\nPathway: ${careerTitle ?? pathwayQuery.data?.career.title ?? ""}\n\nPlease describe the problem:` })}><Text style={styles.report}>Report a problem with this task</Text></Pressable>
+          <Pressable accessibilityRole="link" onPress={() => navigation.navigate("Feedback", { initialDescription: `Practical problem report\nPractical: ${task.title}\nPathway: ${careerTitle ?? pathwayQuery.data?.career.title ?? ""}\n\nPlease describe the problem:` })}><Text style={styles.report}>Report a problem with this practical</Text></Pressable>
         </Accordion>
       </ScrollView> : null}
     </View>

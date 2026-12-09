@@ -35,10 +35,10 @@ import { navigateToDashboardTab } from "../navigation";
 
 type Props = Pick<NativeStackScreenProps<RootStackParamList, "PathwayTab">, "navigation">;
 type PathwaySection = "My Pathway" | "Skill Check";
-type PathwayContentTab = "Resources" | "Practice Tasks" | "Completed";
+type PathwayContentTab = "Resources" | "Practicals" | "Completed";
 
 const SECTION_TABS: PathwaySection[] = ["My Pathway", "Skill Check"];
-const CONTENT_TABS: PathwayContentTab[] = ["Resources", "Practice Tasks", "Completed"];
+const CONTENT_TABS: PathwayContentTab[] = ["Resources", "Practicals", "Completed"];
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) {
@@ -121,7 +121,7 @@ export function PathwayHubScreen({ navigation }: Props) {
             <EmptyState
               icon="map-outline"
               title="Your pathway starts here"
-              message="Choose a career pathway to find lessons, practice tasks, and skill checks."
+              message="Choose a career pathway to find lessons, practicals, and skill checks."
             />
             <PrimaryButton
               title="Explore careers"
@@ -286,7 +286,7 @@ function MyPathwayContent({
     try {
       setTaskDetail(await pathwayLearningApi.getTask(pathwayId, task.id));
     } catch {
-      setActionError("This practice task couldn't be loaded. Please try again.");
+      setActionError("This practical couldn't be loaded. Please try again.");
     } finally {
       setLoadingTaskId(null);
     }
@@ -438,7 +438,7 @@ function MyPathwayContent({
                       return null;
                     }
                     if (
-                      contentTab === "Practice Tasks" &&
+                      contentTab === "Practicals" &&
                       visibleTasks.length === 0 &&
                       stepCompleted
                     ) {
@@ -478,7 +478,7 @@ function MyPathwayContent({
                               }
                             />
                           ))
-                        ) : contentTab === "Practice Tasks" ? (
+                        ) : contentTab === "Practicals" ? (
                           visibleTasks.map((task) => (
                             <View key={task.id} style={styles.taskGroup}>
                               <TaskCard
@@ -526,7 +526,7 @@ function MyPathwayContent({
                             {completedTasks.map((task) => (
                               <CompletedRow
                                 key={task.id}
-                                label="Practice task"
+                                label="Practical"
                                 title={task.title}
                               />
                             ))}
@@ -651,7 +651,7 @@ function TaskCard({
     <View style={styles.activityCard}>
       <View style={styles.badges}>
         <View style={[styles.badge, styles.taskBadge]}>
-          <Text style={[styles.badgeText, styles.taskBadgeText]}>Practice task</Text>
+          <Text style={[styles.badgeText, styles.taskBadgeText]}>Practical</Text>
         </View>
         {task.estimatedWeeks !== null ? (
           <View style={[styles.badge, styles.timeBadge]}>
@@ -857,7 +857,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   contentTabSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  contentTabText: { ...typography.caption, color: colors.textSecondary, fontSize: 12 },
+  contentTabText: { ...typography.caption, color: colors.textSecondary, fontSize: 8.4 },
   contentTabTextSelected: { color: colors.surface },
   stageCard: { padding: spacing.md },
   stageHeader: { flexDirection: "row", alignItems: "center", gap: spacing.md },

@@ -14,8 +14,8 @@ import { PathwayResourcesTab } from "./PathwayResourcesTab";
 import { PracticeTasksTab } from "./PracticeTasksTab";
 
 type Props = NativeStackScreenProps<RootStackParamList, "PathwayDetail">;
-type DetailTab = "Overview" | "Resources" | "Practice tasks" | "Progress";
-const TABS: DetailTab[] = ["Overview", "Resources", "Practice tasks", "Progress"];
+type DetailTab = "Overview" | "Resources" | "Practicals" | "Progress";
+const TABS: DetailTab[] = ["Overview", "Resources", "Practicals", "Progress"];
 
 export function PathwayDetailShellScreen({ navigation, route }: Props) {
   const [selectedTab, setSelectedTab] = React.useState<DetailTab>("Overview");
@@ -108,8 +108,17 @@ export function PathwayDetailShellScreen({ navigation, route }: Props) {
                 careerTitle={pathway.career.title}
                 query={progressQuery}
                 navigation={navigation}
+                onShowQuiz={(stageId, stageTitle) => {
+                  const stage = pathway.stages.find((item) => item.id === stageId);
+                  navigation.navigate("StageQuiz", {
+                    pathwayId: route.params.pathwayId,
+                    stageId,
+                    stageTitle: stage?.title ?? stageTitle,
+                    careerTitle: pathway.career.title,
+                  });
+                }}
               />
-            ) : selectedTab === "Practice tasks" && pathway ? (
+            ) : selectedTab === "Practicals" && pathway ? (
               <PracticeTasksTab
                 pathwayId={route.params.pathwayId}
                 careerTitle={pathway.career.title}

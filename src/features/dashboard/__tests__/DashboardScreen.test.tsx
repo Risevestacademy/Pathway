@@ -7,6 +7,7 @@ import { DashboardScreen } from "../screens/DashboardScreen";
 import { useActivePathway, useSavedPathways } from "../hooks/useDashboardQueries";
 import { useAuth } from "@features/auth/context/AuthContext";
 import { useSavedCareers } from "@features/careers/store/savedCareersStore";
+import { useXpTotal } from "../store/xpStore";
 import type { RootStackParamList } from "@app/navigation/types";
 
 jest.mock("../hooks/useDashboardQueries", () => ({
@@ -21,6 +22,9 @@ jest.mock("../api/notificationsApi", () => ({
 jest.mock("@features/careers/store/savedCareersStore", () => ({
   useSavedCareers: jest.fn(),
 }));
+jest.mock("../store/xpStore", () => ({
+  useXpTotal: jest.fn(),
+}));
 jest.mock("@features/auth/context/AuthContext", () => ({
   useAuth: jest.fn(),
 }));
@@ -33,6 +37,9 @@ jest.mock("@app/assets/icons/pathways.svg", () => () => null);
 jest.mock("@app/assets/icons/cutie.svg", () => () => null);
 jest.mock("@app/assets/icons/flame.svg", () => () => null);
 jest.mock("@app/assets/icons/xpicon.svg", () => () => null);
+jest.mock("@app/assets/icons/goodstart.svg", () => () => null);
+jest.mock("@app/assets/icons/nicework.svg", () => () => null);
+jest.mock("@app/assets/icons/fullmark.svg", () => () => null);
 jest.mock("@app/assets/icons/notifs.svg", () => () => null);
 jest.mock("@app/assets/icons/onehome.svg", () => () => null);
 jest.mock("@app/assets/icons/onebin.svg", () => () => null);
@@ -44,6 +51,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 const mockUseActivePathway = jest.mocked(useActivePathway);
 const mockUseSavedPathways = jest.mocked(useSavedPathways);
 const mockUseSavedCareers = jest.mocked(useSavedCareers);
+const mockUseXpTotal = jest.mocked(useXpTotal);
 const mockUseAuth = jest.mocked(useAuth);
 
 function renderDashboard() {
@@ -87,6 +95,15 @@ describe("DashboardScreen", () => {
 
   beforeEach(() => {
     process.env.EXPO_PUBLIC_DASHBOARD_FIXTURE = "";
+    mockUseXpTotal.mockReturnValue({
+      total: 0,
+      awardedQuizIds: [],
+      earnedQuizTiers: [],
+      status: "success",
+      errorMessage: null,
+      load: jest.fn(),
+      recordResult: jest.fn(),
+    });
     mockUseAuth.mockReturnValue({
       state: {
         status: "authenticated",
@@ -169,6 +186,77 @@ describe("DashboardScreen", () => {
     expect(within(getByTestId("pathways-stat")).getByText("0")).toBeTruthy();
     expect(getAllByText("0").length).toBeGreaterThan(0);
     expect(queryByTestId("dashboard-hero-card")).toBeTruthy();
+  });
+
+  it("counts completed pathways in the Lanes Completed card", () => {
+    const pathways = [
+      {
+        career: { id: "career-done", slug: "done", title: "Completed", retired: false },
+        isActive: true,
+        progress: { completed: 4, total: 4, percentage: 100 },
+      },
+      {
+        career: { id: "career-progress", slug: "progress", title: "In progress", retired: false },
+        isActive: false,
+        progress: { completed: 3, total: 5, percentage: 60 },
+      },
+      {
+        career: { id: "career-empty", slug: "empty", title: "No steps", retired: false },
+        isActive: false,
+        progress: { completed: 0, total: 0, percentage: 0 },
+      },
+    ];
+    mockUseSavedPathways.mockReturnValue({
+      pathways,
+      data: pathways,
+      status: "success",
+      fetchStatus: "idle",
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      errorMessage: null,
+      errorStatus: null,
+      updatedAt: Date.now(),
+      retry: jest.fn(),
+    });
+
+    const { getByTestId } = renderDashboard();
+
+    expect(within(getByTestId("lanes-stat")).getByText("1")).toBeTruthy();
+  });
+
+  it("shows accumulated XP beside the dashboard XP icon", () => {
+    mockUseXpTotal.mockReturnValue({
+      total: 50,
+      awardedQuizIds: ["quiz-1", "quiz-2"],
+      earnedQuizTiers: [],
+      status: "success",
+      errorMessage: null,
+      load: jest.fn(),
+      recordResult: jest.fn(),
+    });
+
+    const { getByText } = renderDashboard();
+
+    expect(getByText("50 XP")).toBeTruthy();
+  });
+
+  it("shows a Good Start trophy after the user earns that quiz result", () => {
+    mockUseXpTotal.mockReturnValue({
+      total: 0,
+      awardedQuizIds: [],
+      earnedQuizTiers: ["good"],
+      status: "success",
+      errorMessage: null,
+      load: jest.fn(),
+      recordResult: jest.fn(),
+    });
+
+    const { getByTestId } = renderDashboard();
+    const trophies = within(getByTestId("trophies-section"));
+
+    expect(trophies.getByTestId("quiz-trophy-good")).toBeTruthy();
+    expect(trophies.getByText("1")).toBeTruthy();
   });
 
   it("uses the documented first and last names when fullName is null", () => {

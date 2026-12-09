@@ -64,7 +64,6 @@ interface AvatarUploadSignatureDto {
   timestamp: number;
   signature: string;
   folder: string;
-  uploadPreset: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -179,8 +178,7 @@ function parseAvatarSignature(value: unknown): AvatarUploadSignatureDto {
     typeof value.apiKey !== "string" ||
     typeof value.timestamp !== "number" ||
     typeof value.signature !== "string" ||
-    typeof value.folder !== "string" ||
-    typeof value.uploadPreset !== "string"
+    typeof value.folder !== "string"
   ) {
     return invalidResponse("Invalid avatar upload signature response");
   }
@@ -190,7 +188,6 @@ function parseAvatarSignature(value: unknown): AvatarUploadSignatureDto {
     timestamp: value.timestamp,
     signature: value.signature,
     folder: value.folder,
-    uploadPreset: value.uploadPreset,
   };
 }
 
@@ -240,7 +237,6 @@ export class ProfileApi {
     body.append("timestamp", String(signature.timestamp));
     body.append("signature", signature.signature);
     body.append("folder", signature.folder);
-    body.append("upload_preset", signature.uploadPreset);
 
     let response: Response;
     try {

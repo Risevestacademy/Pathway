@@ -37,10 +37,10 @@ export function PracticeTasksTab({ pathwayId, careerTitle, pathway, query, navig
     }
   };
 
-  if ((query.status === "loading" || tasksQuery.status === "loading") && !data) return <View style={styles.center} testID="practice-tasks-loading"><ActivityIndicator color={colors.primary} /><Text style={styles.body}>Loading practice tasks…</Text></View>;
-  if (tasksQuery.status === "error" && !tasksQuery.data) return <ErrorState title="We couldn't load practice tasks" message={tasksQuery.errorMessage ?? "Please try again."} onRetry={() => void tasksQuery.retry()} />;
+  if ((query.status === "loading" || tasksQuery.status === "loading") && !data) return <View style={styles.center} testID="practice-tasks-loading"><ActivityIndicator color={colors.primary} /><Text style={styles.body}>Loading practicals…</Text></View>;
+  if (tasksQuery.status === "error" && !tasksQuery.data) return <ErrorState title="We couldn't load practicals" message={tasksQuery.errorMessage ?? "Please try again."} onRetry={() => void tasksQuery.retry()} />;
   if (query.status === "error" && !query.data) return <ErrorState title="We couldn't load progress" message={query.errorMessage ?? "Please try again."} onRetry={() => void query.retry()} />;
-  if (!data || !stages.length) return <View style={styles.empty} testID="practice-tasks-empty"><Text style={styles.heading}>No practice tasks yet</Text><Text style={styles.body}>Tasks will appear here when your roadmap has them.</Text></View>;
+  if (!data || !stages.length) return <View style={styles.empty} testID="practice-tasks-empty"><Text style={styles.heading}>No practicals yet</Text><Text style={styles.body}>Practicals will appear here when your roadmap has them.</Text></View>;
   return <ScrollView contentContainerStyle={styles.content} testID="practice-tasks-tab">
     {Object.values(failed).some(Boolean) ? <View style={styles.errorBanner} accessibilityRole="alert"><Text style={styles.errorText}>Could not save your change.</Text><Pressable accessibilityRole="button" onPress={() => { const taskId = Object.keys(failed).find((id) => failed[id]); const task = stages.flatMap((stage) => stage.steps.flatMap((step) => step.tasks)).find((item) => item.id === taskId); if (taskId && task) void toggleTask(taskId, !task.isCompleted); }} style={styles.retry}><Text style={styles.retryText}>Retry</Text></Pressable></View> : null}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} accessibilityRole="tablist">

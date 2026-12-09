@@ -585,10 +585,20 @@ function parseQuizResult(value: unknown): StageQuizResultDto {
     (value.xpAwarded !== undefined && typeof value.xpAwarded !== "number") ||
     (value.nextStepId !== undefined &&
       value.nextStepId !== null &&
-      typeof value.nextStepId !== "string")
+      typeof value.nextStepId !== "string") ||
+    (value.streak !== undefined &&
+      (!isRecord(value.streak) ||
+        typeof value.streak.current !== "number" ||
+        typeof value.streak.longest !== "number"))
   ) {
     return invalidResponse();
   }
+  const streak =
+    isRecord(value.streak) &&
+    typeof value.streak.current === "number" &&
+    typeof value.streak.longest === "number"
+      ? { current: value.streak.current, longest: value.streak.longest }
+      : undefined;
   return {
     quizId: value.quizId,
     score: { correct: value.score.correct, total: value.score.total },
@@ -622,6 +632,7 @@ function parseQuizResult(value: unknown): StageQuizResultDto {
     ...(typeof value.nextStepId === "string" || value.nextStepId === null
       ? { nextStepId: value.nextStepId }
       : {}),
+    ...(streak ? { streak } : {}),
   };
 }
 

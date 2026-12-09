@@ -72,6 +72,7 @@ export function ProfileEditScreen({ navigation, route }: Props) {
     user?.careerInterests?.map((field) => field.slug) ?? [],
   );
   const [avatarAsset, setAvatarAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [uploadedAvatarUrl, setUploadedAvatarUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -157,6 +158,7 @@ export function ProfileEditScreen({ navigation, route }: Props) {
           return;
         }
         setAvatarAsset(asset);
+        setUploadedAvatarUrl(null);
         setErrorMessage(null);
       }
     } catch (error) {
@@ -181,7 +183,12 @@ export function ProfileEditScreen({ navigation, route }: Props) {
           }
           update.firstName = firstName.trim();
           update.lastName = lastName.trim();
-          if (avatarAsset) update.avatarUrl = await profileApi.uploadAvatar(avatarAsset);
+          if (avatarAsset) {
+            const avatarUrl =
+              uploadedAvatarUrl ?? (await profileApi.uploadAvatar(avatarAsset));
+            setUploadedAvatarUrl(avatarUrl);
+            update.avatarUrl = avatarUrl;
+          }
         } else if (section === "education") {
           if (educationLevel) update.educationLevel = educationLevel;
           if (institution.trim()) update.institution = institution.trim();

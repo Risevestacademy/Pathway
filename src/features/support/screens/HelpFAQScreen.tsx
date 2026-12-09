@@ -19,7 +19,7 @@ const FAQS = [
       "Open Account > Settings and choose Change beside Password. We will send a password-reset code to your account email.",
   },
   {
-    question: "Why are some resources or practice tasks unavailable?",
+    question: "Why are some resources or practicals unavailable?",
     answer:
       "The learning content shown depends on the selected career pathway and the content currently available for it. If a link is broken or content looks wrong, send us feedback with a short description.",
   },

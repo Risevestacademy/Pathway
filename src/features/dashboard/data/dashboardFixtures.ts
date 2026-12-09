@@ -3,7 +3,6 @@ import type { DashboardSnapshot } from "../types";
 const newUserFixture: DashboardSnapshot = {
   xp: 0,
   streak: 1,
-  lanesCompleted: 0,
   goals: [
     { id: "explore-pathway", title: "Explore a pathway", xp: 30, completed: false },
     { id: "frontend-skill-check", title: "Take the Frontend skill check", xp: 30, completed: false },
@@ -19,7 +18,6 @@ const newUserFixture: DashboardSnapshot = {
 const existingUserFixture: DashboardSnapshot = {
   xp: 100,
   streak: 1,
-  lanesCompleted: 0,
   goals: [
     { id: "finish-lesson", title: "Finish Lesson 3: Semantic HTML", xp: 20, completed: true },
     { id: "frontend-skill-check", title: "Take the Frontend skill check", xp: 30, completed: false },

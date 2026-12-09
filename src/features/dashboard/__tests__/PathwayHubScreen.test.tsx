@@ -311,7 +311,7 @@ describe("PathwayHubScreen", () => {
     expect(navigation.navigate).toHaveBeenCalledWith("LearningStep", { stepId: "step-1" });
   });
 
-  it("shows practice task details and lets the user update its checklist", async () => {
+  it("shows practical details and lets the user update its checklist", async () => {
     jest.mocked(pathwayLearningApi.getTask).mockResolvedValue({
       id: "task-1",
       title: "Analyze a small dataset",
@@ -338,7 +338,7 @@ describe("PathwayHubScreen", () => {
     const screen = render(<PathwayHubScreen navigation={{ navigate: jest.fn() } as never} />);
 
     await waitFor(() => expect(screen.getByText("Foundations")).toBeTruthy());
-    fireEvent.press(screen.getByText("Practice Tasks"));
+    fireEvent.press(screen.getByText("Practicals"));
     await waitFor(() => expect(screen.getByText("Analyze a small dataset")).toBeTruthy());
     fireEvent.press(screen.getByText("Task details"));
     await waitFor(() => expect(screen.getByText("Check missing values")).toBeTruthy());

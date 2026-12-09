@@ -20,15 +20,32 @@ jest.mock("../components/DashboardScreenFrame", () => ({
   DashboardScreenFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 jest.mock("../screens/PathwayResourcesTab", () => ({
-  PathwayResourcesTab: () => {
-    const { Text: MockText } = jest.requireActual<typeof import("react-native")>("react-native");
-    return <MockText>Resources tab content</MockText>;
+  PathwayResourcesTab: ({
+    onShowQuiz,
+  }: {
+    onShowQuiz?: (stageId: string, stageTitle: string) => void;
+  }) => {
+    const {
+      Pressable: MockPressable,
+      Text: MockText,
+    } = jest.requireActual<typeof import("react-native")>("react-native");
+    return (
+      <>
+        <MockText>Resources tab content</MockText>
+        <MockPressable
+          accessibilityRole="button"
+          onPress={() => onShowQuiz?.("stage-1", "Foundations")}
+        >
+          <MockText>Open stage quiz</MockText>
+        </MockPressable>
+      </>
+    );
   },
 }));
 jest.mock("../screens/PracticeTasksTab", () => ({
   PracticeTasksTab: () => {
     const { Text: MockText } = jest.requireActual<typeof import("react-native")>("react-native");
-    return <MockText>Practice tasks tab content</MockText>;
+    return <MockText>Practicals tab content</MockText>;
   },
 }));
 jest.mock("../screens/PathwayProgressTab", () => ({
@@ -136,14 +153,87 @@ describe("Roadmap navigation shell", () => {
     );
     expect(screen.getByText("50%")).toBeTruthy();
     expect(screen.getByText("4 of 8 steps")).toBeTruthy();
-    const tabNames = ["Overview", "Resources", "Practice tasks", "Progress"];
+    const tabNames = ["Overview", "Resources", "Practicals", "Progress"];
     for (const activeTab of tabNames) {
       const tab = screen.getByRole("tab", { name: activeTab });
       fireEvent.press(tab);
       expect(tab.props.accessibilityState).toEqual({ selected: true });
       tabNames.forEach((name) => expect(screen.getByRole("tab", { name })).toBeTruthy());
       if (activeTab === "Resources") expect(screen.getByText("Resources tab content")).toBeTruthy();
-      if (activeTab === "Practice tasks") expect(screen.getByText("Practice tasks tab content")).toBeTruthy();
+      if (activeTab === "Practicals") expect(screen.getByText("Practicals tab content")).toBeTruthy();
     }
+  });
+
+  it("opens the registered quiz route from the pathway Resources tab", async () => {
+    mockUseProgress.mockReturnValue({
+      status: "success",
+      data: {
+        pathwayId: "path-1",
+        progress: { completed: 0, total: 1, percentage: 0, selfReported: true },
+        stages: [
+          {
+            id: "stage-1",
+            title: "Foundations",
+            order: 1,
+            progress: { completed: 0, total: 1, percentage: 0 },
+            quiz: { status: "NOT_TAKEN" },
+          },
+        ],
+        completedSteps: [],
+        nextStep: {
+          id: "step-1",
+          title: "Design basics",
+          order: 1,
+          stage: { id: "stage-1", title: "Foundations", order: 1 },
+        },
+      },
+      retry: jest.fn(),
+    } as never);
+    mockUseDetails.mockReturnValue({
+      status: "success",
+      data: {
+        id: "path-1",
+        career: {
+          id: "career-1",
+          title: "Designer",
+          description: null,
+          retired: false,
+          stageCount: 1,
+          stepCount: 1,
+          resourceCount: 0,
+        },
+        progress: { completed: 0, total: 1, percentage: 0, nextStepId: null, selfReported: true },
+        stages: [
+          {
+            id: "stage-1",
+            title: "Foundations",
+            order: 1,
+            description: null,
+            progress: null,
+            quiz: { status: "NOT_TAKEN" },
+            steps: [],
+          },
+        ],
+      },
+      retry: jest.fn(),
+    } as never);
+    render(
+      <NavigationContainer>
+        <Stack.Navigator initialRouteName="PathwayDetail" screenOptions={{ headerShown: false }}>
+          <Stack.Screen
+            name="PathwayDetail"
+            component={PathwayDetailShellScreen}
+            initialParams={{ pathwayId: "path-1" }}
+          />
+          <Stack.Screen name="StageQuiz">
+            {({ route }) => <Text>Quiz stage {route.params.stageId}</Text>}
+          </Stack.Screen>
+        </Stack.Navigator>
+      </NavigationContainer>,
+    );
+
+    fireEvent.press(screen.getByRole("tab", { name: "Resources" }));
+    fireEvent.press(screen.getByRole("button", { name: "Open stage quiz" }));
+    expect(await screen.findByText("Quiz stage stage-1")).toBeTruthy();
   });
 });

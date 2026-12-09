@@ -25,13 +25,13 @@ Hard rules:
 - Accessibility: roles, labels and selected/busy state on every control, 44pt targets, no meaning by color alone.
 
 ## DECISIONS (fill in after the audit, before the build prompts)
-D1 XP source and where totals come from:
+D1 XP source and where totals come from: accumulate positive `xpAwarded` values and distinct quiz result tiers from quiz submissions in per-user SecureStore; quiz IDs prevent duplicate local XP awards. The dashboard XP total and quiz-tier trophies are device-local until an account-wide backend source is available.
 D2 Landing card "Currently at" source, and how to open a non-active pathway (pathwayId):
 D3 "Roadmap updated" banner and "Updated" badge:
 D4 Stage quiz score source:
 D5 Resource "last checked" and "link withdrawn" fields:
 D6 Paused date for earlier pathways:
 D7 "Report a problem" (hide / mailto / feedback screen):
-D8 Result tiers (full marks / nice work / good start) thresholds:
-D9 "Continue step N" destination (existing LearningStep vs Resources tab):
+D8 Result tiers: all correct = Full marks; one incorrect = Nice work; two or more incorrect = Good start.
+D9 Continue uses submit response `nextStepId` to open `LearningStep`; if absent, return to Resources.
 D10 Landing card ⋮ menu actions:

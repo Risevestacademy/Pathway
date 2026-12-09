@@ -26,6 +26,12 @@ export type RootStackParamList = {
   NotificationSettings: undefined;
   PathwayTab: { tab?: "roadmap" | "skillCheck" } | undefined;
   PathwayDetail: { pathwayId: string; careerTitle?: string };
+  StageQuiz: {
+    pathwayId: string;
+    stageId: string;
+    stageTitle: string;
+    careerTitle: string;
+  };
   ResourceDetail: { pathwayId: string; resourceId: string; stepId: string; stageTitle: string; stepTitle: string; careerTitle?: string };
   PracticeTaskDetail: { pathwayId: string; taskId: string; stageTitle: string; stepTitle: string; stepOrder: number; careerTitle?: string };
   Opportunities: { careerId?: string; excludeId?: string } | undefined;

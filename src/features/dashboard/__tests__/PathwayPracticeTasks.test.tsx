@@ -28,7 +28,7 @@ const tabProps = (query = q(data().progress)) => ({ pathwayId: "path-1", careerT
 const route = { params: { pathwayId: "path-1", taskId: "task-1", stageTitle: "Foundations", stepTitle: "Get comfortable in Figma", stepOrder: 1, careerTitle: "Designer" } } as never;
 const setupDetail = () => { progressHook.mockReturnValue(q(data().progress)); tasksHook.mockReturnValue({ data: data().tasks, status: "success", retry: jest.fn() } as never); detailsHook.mockReturnValue({ data: metadata, status: "success" } as never); api.getTask.mockResolvedValue(detail); complete.mockResolvedValue(true); };
 
-describe("Practice tasks and task brief", () => {
+describe("Practicals and task brief", () => {
   beforeEach(() => { jest.clearAllMocks(); setupDetail(); });
 
   it("renders loading, retryable error, empty, and success task-tab states", () => {
@@ -41,7 +41,7 @@ describe("Practice tasks and task brief", () => {
     fireEvent.press(screen.getByRole("button", { name: "Try again" })); expect(retry).toHaveBeenCalled();
     tasksHook.mockReturnValue({ data: { pathwayId: "path-1", stages: [] }, status: "success", retry: jest.fn() } as never);
     render(<PracticeTasksTab {...tabProps(q(data().progress))} />);
-    expect(screen.getByText("No practice tasks yet")).toBeTruthy();
+    expect(screen.getByText("No practicals yet")).toBeTruthy();
     tasksHook.mockReturnValue({ data: data().tasks, status: "success", retry: jest.fn() } as never);
     render(<PracticeTasksTab {...tabProps(q(data().progress))} />);
     expect(screen.getByText("Each task is a brief you can follow alone. Tick a task when you decide it is done. It is your own record.")).toBeTruthy();

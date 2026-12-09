@@ -19,9 +19,9 @@ type Props = {
   onOpenStep: (stepId: string) => void;
   onSwitchPathway: (pathwayId: string, careerTitle: string) => void;
 };
-type CompletedTab = "Steps" | "Resources" | "Practice tasks";
+type CompletedTab = "Steps" | "Resources" | "Practicals";
 type WriteIntent = { kind: ProgressItemKind; id: string; completed: boolean };
-const COMPLETED_TABS: CompletedTab[] = ["Steps", "Resources", "Practice tasks"];
+const COMPLETED_TABS: CompletedTab[] = ["Steps", "Resources", "Practicals"];
 
 export function PathwayProgressTab({ pathway, pathwayId, query, onOpenStep, onSwitchPathway }: Props) {
   const { state } = useAuth();
@@ -33,7 +33,7 @@ export function PathwayProgressTab({ pathway, pathwayId, query, onOpenStep, onSw
   const [isSwitching, setIsSwitching] = React.useState<string | null>(null);
   const [switchError, setSwitchError] = React.useState<string | null>(null);
   const resourcesQuery = usePathwayResources(pathwayId, completedTab === "Resources");
-  const tasksQuery = usePathwayTasks(pathwayId, completedTab === "Practice tasks");
+  const tasksQuery = usePathwayTasks(pathwayId, completedTab === "Practicals");
 
   const save = async (intent: WriteIntent) => {
     const key = `${intent.kind}:${intent.id}`;
@@ -127,7 +127,7 @@ export function PathwayProgressTab({ pathway, pathwayId, query, onOpenStep, onSw
           completedResources.length ? completedResources.map((item) => (
             <CompletedRow key={item.id} title={item.title} subtitle={item.stageTitle} completedAt={item.completedAt} saving={pendingKey === `resource:${item.id}`} onUndo={() => void save({ kind: "resource", id: item.id, completed: false })} notSaved={failedIntent?.kind === "resource" && failedIntent.id === item.id} />
           )) : <Text style={styles.emptyCategory}>Nothing completed yet</Text>
-        ) : tasksQuery.status === "loading" && !tasksQuery.data ? <Text style={styles.emptyCategory}>Loading completed practice tasks…</Text> : tasksQuery.status === "error" && !tasksQuery.data ? <Pressable accessibilityRole="button" onPress={() => void tasksQuery.retry()}><Text accessibilityRole="alert" style={styles.inlineError}>Could not load completed practice tasks. Tap to retry.</Text></Pressable> : (
+        ) : tasksQuery.status === "loading" && !tasksQuery.data ? <Text style={styles.emptyCategory}>Loading completed practicals…</Text> : tasksQuery.status === "error" && !tasksQuery.data ? <Pressable accessibilityRole="button" onPress={() => void tasksQuery.retry()}><Text accessibilityRole="alert" style={styles.inlineError}>Could not load completed practicals. Tap to retry.</Text></Pressable> : (
           completedTasks.length ? completedTasks.map((item) => (
             <CompletedRow key={item.id} title={item.title} subtitle={item.stageTitle} completedAt={item.completedAt} saving={pendingKey === `task:${item.id}`} onUndo={() => void save({ kind: "task", id: item.id, completed: false })} notSaved={failedIntent?.kind === "task" && failedIntent.id === item.id} />
           )) : <Text style={styles.emptyCategory}>Nothing completed yet</Text>

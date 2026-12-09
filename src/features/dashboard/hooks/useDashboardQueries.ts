@@ -538,7 +538,7 @@ export function usePathwayTasks(pathwayId: string | null, enabled = true) {
     const progress = pathwayProgressEndpointRecords.get(pathwayId)?.snapshot.data ?? previous?.progress;
     if (progress) publish(record, { data: { progress, resources: pathwayResourceEndpointRecords.get(pathwayId)?.snapshot.data ?? previous?.resources ?? { pathwayId, stages: [], optionalPaidCourses: [] }, tasks }, status: "success", fetchStatus: "idle", updatedAt: Date.now() });
   }, [pathwayId]);
-  const query = useDashboardQuery(pathwayTaskEndpointRecords, pathwayId ?? "no-pathway-selected", fetcher, "We couldn't load practice tasks. Please try again.", Boolean(pathwayId) && enabled, mergeTasks);
+  const query = useDashboardQuery(pathwayTaskEndpointRecords, pathwayId ?? "no-pathway-selected", fetcher, "We couldn't load practicals. Please try again.", Boolean(pathwayId) && enabled, mergeTasks);
   if (!pathwayId) return { ...query, data: null, status: "success" as const, isPending: false, isError: false, errorMessage: null, errorStatus: null };
   return query;
 }
@@ -581,7 +581,7 @@ export function refreshPathwayProgress(pathwayId: string, kind: "step" | "resour
     const record = getRecord(pathwayProgressRecords, pathwayId);
     if (record.snapshot.data) publish(record, { data: { ...record.snapshot.data, resources }, status: "success", updatedAt: Date.now() });
   });
-  if (kind === "task") return loadQuery(getRecord(pathwayTaskEndpointRecords, pathwayId), () => pathwayLearningApi.getTasks(pathwayId), "We couldn't load practice tasks. Please try again.", true, (tasks) => {
+  if (kind === "task") return loadQuery(getRecord(pathwayTaskEndpointRecords, pathwayId), () => pathwayLearningApi.getTasks(pathwayId), "We couldn't load practicals. Please try again.", true, (tasks) => {
     const record = getRecord(pathwayProgressRecords, pathwayId);
     if (record.snapshot.data) publish(record, { data: { ...record.snapshot.data, tasks }, status: "success", updatedAt: Date.now() });
   });

@@ -455,20 +455,54 @@ describe("PathwayLearningApi", () => {
         submittedAt: "2026-01-01T00:00:00.000Z",
         xpAwarded: 20,
         nextStepId: null,
+        streak: { current: 3, longest: 7 },
       }),
     );
-    await pathwayLearningApi.submitStageQuiz("pathway-1", "stage-1", [
+    const submitted = await pathwayLearningApi.submitStageQuiz("pathway-1", "stage-1", [
       {
         questionId: "question-1",
         optionId: "option-1",
       },
     ]);
+    expect(submitted).toMatchObject({
+      xpAwarded: 20,
+      nextStepId: null,
+      streak: { current: 3, longest: 7 },
+    });
     expect(fetchMock).toHaveBeenLastCalledWith(
       expect.stringContaining("/api/v1/pathways/pathway-1/stages/stage-1/quiz/submit"),
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ answers: [{ questionId: "question-1", optionId: "option-1" }] }),
       }),
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      response({
+        quizId: "quiz-1",
+        score: { correct: 1, total: 1 },
+        passed: true,
+        revisitStepId: null,
+        breakdown: [
+          {
+            questionId: "question-1",
+            prompt: "Which tag is semantic?",
+            selectedOptionId: "option-1",
+            selectedOptionText: "main",
+            correctOptionId: "option-1",
+            correctOptionText: "main",
+            isCorrect: true,
+          },
+        ],
+        submittedAt: "2026-01-01T00:00:00.000Z",
+      }),
+    );
+    await expect(
+      pathwayLearningApi.getStageQuizResult("pathway-1", "stage-1"),
+    ).resolves.toMatchObject({ quizId: "quiz-1", score: { correct: 1, total: 1 } });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("/api/v1/pathways/pathway-1/stages/stage-1/quiz/result"),
+      expect.objectContaining({ method: "GET" }),
     );
   });
 });

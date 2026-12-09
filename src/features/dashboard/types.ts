@@ -395,6 +395,7 @@ export interface StageQuizResultDto {
   submittedAt: string;
   xpAwarded?: number;
   nextStepId?: string | null;
+  streak?: { current: number; longest: number };
 }
 
 export interface PathwayStepDetailDto {
@@ -456,7 +457,6 @@ export interface DashboardAchievement {
 export interface DashboardSnapshot {
   xp: number;
   streak: number;
-  lanesCompleted: number;
   goals: DashboardGoal[];
   completedWeekdays: number[];
   projects: DashboardProject[];

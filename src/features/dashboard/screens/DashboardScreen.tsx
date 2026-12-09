@@ -12,12 +12,16 @@ import PathwaysArtwork from "@app/assets/icons/pathways.svg";
 import Avatar from "@app/assets/icons/cutie.svg";
 import FlameIcon from "@app/assets/icons/flame.svg";
 import XpIcon from "@app/assets/icons/xpicon.svg";
+import GoodStartIcon from "@app/assets/icons/goodstart.svg";
+import NiceWorkIcon from "@app/assets/icons/nicework.svg";
+import FullMarkIcon from "@app/assets/icons/fullmark.svg";
 import NotificationsIcon from "@app/assets/icons/notifs.svg";
 import type { RootStackParamList } from "@app/navigation/types";
 import { colors, radius, spacing, typography } from "@shared/design-system/tokens";
 import { useAuth } from "@features/auth/context/AuthContext";
 import { getDashboardDevelopmentFixture } from "../data/dashboardFixtures";
 import { useActivePathway, useSavedPathways } from "../hooks/useDashboardQueries";
+import { useXpTotal, type QuizResultTier } from "../store/xpStore";
 import { useSavedCareers } from "@features/careers/store/savedCareersStore";
 import type { DashboardSnapshot, DashboardTab } from "../types";
 import { DashboardScreenFrame } from "../components/DashboardScreenFrame";
@@ -33,6 +37,7 @@ export function DashboardScreen({ navigation }: Props) {
   const { state: authState } = useAuth();
   const [unreadNotificationCount, setUnreadNotificationCount] = useState<number | null>(null);
   const userId = authState.status === "authenticated" ? authState.user.id : "anonymous";
+  const xpTotal = useXpTotal(userId);
   const activeQuery = useActivePathway(userId);
   const savedQuery = useSavedPathways(userId);
   const savedCareers = useSavedCareers(userId);
@@ -42,6 +47,14 @@ export function DashboardScreen({ navigation }: Props) {
           ...savedQuery.pathways.map((pathway) => pathway.career.id),
           ...savedCareers.careers.map((career) => career.id),
         ]).size
+      : null;
+  const completedPathwaysCount =
+    savedQuery.status === "success"
+      ? savedQuery.pathways.filter(
+          (pathway) =>
+            pathway.progress.total > 0 &&
+            pathway.progress.completed >= pathway.progress.total,
+        ).length
       : null;
   const active = activeQuery.activePathway;
   const fixture = activeQuery.status === "success" ? getDashboardDevelopmentFixture() : null;
@@ -63,6 +76,12 @@ export function DashboardScreen({ navigation }: Props) {
       ? "error"
       : "loading";
   const currentProgress = active?.progress?.percentage;
+  const displayedXp =
+    xpTotal.status === "success" && authState.status === "authenticated"
+      ? (fixture?.xp ?? 0) + xpTotal.total
+      : fixture && authState.status !== "authenticated"
+        ? fixture.xp
+        : null;
 
   const selectTab = (tab: DashboardTab) => navigateToDashboardTab(navigation, tab);
 
@@ -101,7 +120,7 @@ export function DashboardScreen({ navigation }: Props) {
             <View style={styles.metricsPill}>
               <View style={styles.metric}>
                 <XpIcon width={20} height={20} />
-                <Text style={styles.metricText}>{fixture ? `${fixture.xp} XP` : "—"}</Text>
+                <Text style={styles.metricText}>{displayedXp === null ? "—" : `${displayedXp} XP`}</Text>
               </View>
               <View style={styles.separator} />
               <View style={styles.metric}>
@@ -184,8 +203,13 @@ export function DashboardScreen({ navigation }: Props) {
           />
           <StatCard
             title="Lanes Completed"
-            value={fixture ? String(fixture.lanesCompleted) : "—"}
-            subtitle={fixture ? "Dev placeholder" : undefined}
+            value={
+              completedPathwaysCount === null
+                ? savedQuery.status === "loading"
+                  ? "…"
+                  : "—"
+                : String(completedPathwaysCount)
+            }
             Illustration={LanesArtwork}
             testID="lanes-stat"
           />
@@ -221,7 +245,11 @@ export function DashboardScreen({ navigation }: Props) {
           onContinue={() => selectTab("Pathway")}
         />
         <ActivitySection snapshot={fixture} />
-        <TrophiesSection snapshot={fixture} />
+        <TrophiesSection
+          snapshot={fixture}
+          quizTiers={xpTotal.earnedQuizTiers}
+          quizTiersLoaded={xpTotal.status === "success"}
+        />
       </ScrollView>
     </DashboardScreenFrame>
   );
@@ -517,9 +545,46 @@ function ActivitySection({ snapshot }: { snapshot: DashboardSnapshot | null }) {
   );
 }
 
-function TrophiesSection({ snapshot }: { snapshot: DashboardSnapshot | null }) {
-  const trophies = snapshot?.achievements ?? [];
-  const trophyCount = snapshot?.trophyCount;
+const quizTrophyDetails: Record<
+  QuizResultTier,
+  { title: string; Icon: React.ComponentType<SvgProps> }
+> = {
+  good: { title: "Good Start", Icon: GoodStartIcon },
+  nice: { title: "Nice Work", Icon: NiceWorkIcon },
+  full: { title: "Full Marks", Icon: FullMarkIcon },
+};
+
+type TrophyEntry =
+  | { kind: "fixture"; id: string; title: string; color: string }
+  | { kind: "quiz"; id: string; tier: QuizResultTier; title: string; Icon: React.ComponentType<SvgProps> };
+
+function TrophiesSection({
+  snapshot,
+  quizTiers,
+  quizTiersLoaded,
+}: {
+  snapshot: DashboardSnapshot | null;
+  quizTiers: QuizResultTier[];
+  quizTiersLoaded: boolean;
+}) {
+  const trophies: TrophyEntry[] = [
+    ...(snapshot?.achievements ?? []).map((achievement) => ({
+        ...achievement,
+        kind: "fixture" as const,
+    })),
+    ...quizTiers.map((tier) => ({
+        id: `quiz-${tier}`,
+        tier,
+        ...quizTrophyDetails[tier],
+        kind: "quiz" as const,
+    })),
+  ];
+  const trophyCount =
+    snapshot?.trophyCount !== undefined
+        ? snapshot.trophyCount + quizTiers.length
+        : quizTiersLoaded
+          ? quizTiers.length
+          : undefined;
   return (
     <SectionCard title="Trophies" testID="trophies-section">
       <View style={styles.trophyCount}>
@@ -529,7 +594,20 @@ function TrophiesSection({ snapshot }: { snapshot: DashboardSnapshot | null }) {
       <View style={styles.trophyRow}>
         {Array.from({ length: 5 }, (_, index) => {
           const earned = trophies[index];
-          return earned ? (
+            if (earned?.kind === "quiz") {
+              const Icon = earned.Icon;
+              return (
+                <View
+                  key={earned.id}
+                  accessibilityLabel={`${earned.title} trophy`}
+                  style={styles.earnedTrophy}
+                  testID={`quiz-trophy-${earned.tier}`}
+                >
+                  <Icon width={58} height={54} accessibilityLabel={`${earned.title} trophy`} />
+                </View>
+              );
+            }
+            return earned ? (
             <View
               key={earned.id}
               accessibilityLabel={`${earned.title} trophy`}
@@ -547,7 +625,7 @@ function TrophiesSection({ snapshot }: { snapshot: DashboardSnapshot | null }) {
           );
         })}
       </View>
-      {snapshot === null ? (
+      {snapshot === null && !quizTiersLoaded ? (
         <Text style={styles.activityUnavailable}>Achievement data is not available yet.</Text>
       ) : null}
     </SectionCard>
