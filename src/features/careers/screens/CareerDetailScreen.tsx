@@ -17,6 +17,7 @@ import type { CareerDetail } from "../types";
 import { PayOutlookCard } from "../components/PayOutlookCard";
 import { ApiRequestError } from "@shared/api/client";
 import { activatePathway } from "@features/dashboard/api/dashboardMutations";
+import { recordDashboardGoalAction } from "@features/dashboard/store/xpStore";
 import { usePathwayAnalytics } from "@shared/analytics/usePathwayAnalytics";
 
 type Props = NativeStackScreenProps<RootStackParamList, "CareerDetail">;
@@ -48,6 +49,20 @@ export function CareerDetailScreen({ navigation, route }: Props) {
       });
     }
   }, [analytics, careerId, detailStatus]);
+
+  useEffect(() => {
+    if (authState.status !== "authenticated" || detailStatus !== "success" || detail?.id !== careerId) {
+      return;
+    }
+    void recordDashboardGoalAction(
+      userId,
+      "explore-pathway",
+      careerId,
+      new Date().toISOString(),
+    ).catch((error: unknown) => {
+      console.error("Could not save pathway-exploration goal progress.", error);
+    });
+  }, [authState.status, careerId, detail?.id, detailStatus, userId]);
 
   const startPathway = async () => {
     if (!detail) return;

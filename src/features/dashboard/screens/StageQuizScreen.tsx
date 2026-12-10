@@ -22,7 +22,8 @@ import { DashboardScreenFrame } from "../components/DashboardScreenFrame";
 import { navigateToDashboardTab } from "../navigation";
 import { usePathwayDetails } from "../hooks/useDashboardQueries";
 import { useAuth } from "@features/auth/context/AuthContext";
-import { recordQuizResult } from "../store/xpStore";
+import { recordDashboardGoalAction, recordQuizResult } from "../store/xpStore";
+import { recordUserActivity } from "../store/activityStore";
 import type { StageQuizDto, StageQuizResultDto } from "../types";
 
 type Props = NativeStackScreenProps<RootStackParamList, "StageQuiz">;
@@ -236,6 +237,28 @@ export function StageQuizScreen({ navigation, route }: Props) {
           if (mounted.current) {
             setXpSaveError("Your quiz result was recorded, but its rewards couldn't be saved on this device.");
           }
+        }
+      }
+      if (xpUserId) {
+        try {
+          await recordUserActivity(
+            xpUserId,
+            `${response.quizId}:${response.submittedAt}`,
+            "quiz-submission",
+            response.submittedAt,
+          );
+        } catch (error) {
+          console.error("Could not save quiz activity.", error);
+        }
+        try {
+          await recordDashboardGoalAction(
+            xpUserId,
+            "quiz-submission",
+            response.quizId,
+            response.submittedAt,
+          );
+        } catch (error) {
+          console.error("Could not save quiz goal progress.", error);
         }
       }
     } catch (error) {

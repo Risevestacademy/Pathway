@@ -3,6 +3,7 @@
     "name": "Pathway",
     "slug": "pathway-mobile",
     "version": "0.1.0",
+    "icon": "./src/app/assets/icons/iconapp.png",
     "orientation": "portrait",
     "scheme": "pathway",
     "userInterfaceStyle": "light",

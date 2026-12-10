@@ -8,9 +8,7 @@ import { Card } from "@shared/components/Card";
 import { EmptyState } from "@shared/components/EmptyState";
 import { ErrorState } from "@shared/components/ErrorState";
 import { colors, radius, spacing, typography } from "@shared/design-system/tokens";
-import { DashboardScreenFrame } from "../components/DashboardScreenFrame";
 import { useActivePathway, useSavedPathways } from "../hooks/useDashboardQueries";
-import { navigateToDashboardTab } from "../navigation";
 import { activatePathway } from "../api/dashboardMutations";
 import { ApiRequestError } from "@shared/api/client";
 
@@ -45,25 +43,8 @@ export function RoadmapLandingScreen({ navigation }: Props) {
   };
 
   return (
-    <DashboardScreenFrame
-      activeTab="Pathway"
-      onSelectTab={(tab) => navigateToDashboardTab(navigation, tab)}
-    >
-      <View style={styles.screen}>
-        <View style={styles.segmented} accessibilityRole="tablist">
-          <Pressable accessibilityRole="tab" accessibilityState={{ selected: true }} style={[styles.segment, styles.segmentSelected]}>
-            <Text style={[styles.segmentText, styles.segmentTextSelected]}>Roadmap</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{ selected: false }}
-            onPress={() => navigation.navigate("PathwayTab", { tab: "skillCheck" })}
-            style={styles.segment}
-          >
-            <Text style={styles.segmentText}>Skill Check</Text>
-          </Pressable>
-        </View>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <Text style={styles.title}>Your roadmaps</Text>
           {(saved.status === "loading" || activeQuery.status === "loading") && !saved.data ? (
             <View style={styles.status} testID="roadmap-loading">
@@ -157,19 +138,13 @@ export function RoadmapLandingScreen({ navigation }: Props) {
             </Text>
           ) : null}
           {activationError ? <Text accessibilityRole="alert" style={styles.inlineError}>{activationError}</Text> : null}
-        </ScrollView>
-      </View>
-    </DashboardScreenFrame>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  segmented: { flexDirection: "row", marginHorizontal: spacing.lg, marginTop: spacing.md, padding: 3, borderRadius: radius.pill, backgroundColor: colors.background },
-  segment: { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: spacing.sm, borderRadius: radius.pill },
-  segmentSelected: { backgroundColor: colors.primary },
-  segmentText: { ...typography.bodyMedium, color: colors.textSecondary },
-  segmentTextSelected: { color: colors.surface },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md },
   title: { ...typography.title, color: colors.text },
   status: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, paddingVertical: spacing.xl },

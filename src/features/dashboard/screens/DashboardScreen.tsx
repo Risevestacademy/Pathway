@@ -21,7 +21,13 @@ import { colors, radius, spacing, typography } from "@shared/design-system/token
 import { useAuth } from "@features/auth/context/AuthContext";
 import { getDashboardDevelopmentFixture } from "../data/dashboardFixtures";
 import { useActivePathway, useSavedPathways } from "../hooks/useDashboardQueries";
-import { useXpTotal, type QuizResultTier } from "../store/xpStore";
+import {
+  GOAL_ACTION_REWARD_XP,
+  useXpTotal,
+  type DashboardGoalAction,
+  type QuizResultTier,
+} from "../store/xpStore";
+import { useUserActivity } from "../store/activityStore";
 import { useSavedCareers } from "@features/careers/store/savedCareersStore";
 import type { DashboardSnapshot, DashboardTab } from "../types";
 import { DashboardScreenFrame } from "../components/DashboardScreenFrame";
@@ -38,6 +44,7 @@ export function DashboardScreen({ navigation }: Props) {
   const [unreadNotificationCount, setUnreadNotificationCount] = useState<number | null>(null);
   const userId = authState.status === "authenticated" ? authState.user.id : "anonymous";
   const xpTotal = useXpTotal(userId);
+  const activity = useUserActivity(userId);
   const activeQuery = useActivePathway(userId);
   const savedQuery = useSavedPathways(userId);
   const savedCareers = useSavedCareers(userId);
@@ -78,10 +85,8 @@ export function DashboardScreen({ navigation }: Props) {
   const currentProgress = active?.progress?.percentage;
   const displayedXp =
     xpTotal.status === "success" && authState.status === "authenticated"
-      ? (fixture?.xp ?? 0) + xpTotal.total
-      : fixture && authState.status !== "authenticated"
-        ? fixture.xp
-        : null;
+      ? xpTotal.total
+      : null;
 
   const selectTab = (tab: DashboardTab) => navigateToDashboardTab(navigation, tab);
 
@@ -171,8 +176,11 @@ export function DashboardScreen({ navigation }: Props) {
           state={heroState}
           activeError={activeQuery.errorMessage}
           careerTitle={active?.career?.title}
+          pathwayTitle={active?.pathway?.title}
           progress={currentProgress}
           nextStepTitle={nextStep?.title}
+          nextStepOrder={nextStep?.order}
+          totalSteps={active?.progress?.total}
           isRefetching={activeQuery.isFetching}
           onRetry={retryDashboard}
           onExplore={() => selectTab("Explore")}
@@ -238,13 +246,32 @@ export function DashboardScreen({ navigation }: Props) {
           </Pressable>
         ) : null}
 
-        <GoalsSection snapshot={fixture} />
+        <GoalsSection
+          goalCompletionsByDay={xpTotal.goalCompletionsByDay}
+          status={xpTotal.status}
+          onRetry={() => void xpTotal.retry()}
+          onGoalPress={(goal) => {
+            if (
+              goal === "explore-pathway" ||
+              goal === "start-pathway" ||
+              goal === "save-career"
+            ) {
+              selectTab("Explore");
+            } else if (goal === "quiz-submission") {
+              navigation.navigate("PathwayTab", { tab: "roadmap" });
+            } else if (nextStepId) {
+              navigation.navigate("LearningStep", { stepId: nextStepId });
+            } else {
+              navigation.navigate("PathwayTab", { tab: "roadmap" });
+            }
+          }}
+        />
         <ProjectsSection
           snapshot={fixture}
           onBuildPathway={() => selectTab("Explore")}
           onContinue={() => selectTab("Pathway")}
         />
-        <ActivitySection snapshot={fixture} />
+        <ActivitySection activity={activity} />
         <TrophiesSection
           snapshot={fixture}
           quizTiers={xpTotal.earnedQuizTiers}
@@ -259,8 +286,11 @@ function MainPathwayCard({
   state,
   activeError,
   careerTitle,
+  pathwayTitle,
   progress,
   nextStepTitle,
+  nextStepOrder,
+  totalSteps,
   isRefetching,
   onRetry,
   onExplore,
@@ -269,8 +299,11 @@ function MainPathwayCard({
   state: "loading" | "empty" | "active" | "error";
   activeError: string | null;
   careerTitle?: string;
+  pathwayTitle?: string;
   progress?: number;
   nextStepTitle?: string;
+  nextStepOrder?: number;
+  totalSteps?: number;
   isRefetching: boolean;
   onRetry: () => void;
   onExplore: () => void;
@@ -278,6 +311,10 @@ function MainPathwayCard({
 }) {
   const activeState = state === "active" && careerTitle;
   const [artworkSize, setArtworkSize] = useState({ width: 0, height: 0 });
+  const progressPercent =
+    typeof progress === "number" && Number.isFinite(progress)
+      ? Math.round(Math.max(0, Math.min(100, progress)))
+      : null;
 
   return (
     <View
@@ -322,24 +359,34 @@ function MainPathwayCard({
               style={styles.refreshIndicator}
             />
           ) : null}
-          <Text style={styles.progressLabel}>Current progress</Text>
-          <Text style={styles.progressValue}>
-            {typeof progress === "number" && Number.isFinite(progress)
-              ? `${Math.round(Math.max(0, Math.min(100, progress)))}%`
-              : "—"}
+          <Text numberOfLines={1} style={styles.resumePathwayTitle}>
+            {pathwayTitle ?? careerTitle}
           </Text>
-          {typeof progress !== "number" || !Number.isFinite(progress) ? (
-            <Text style={styles.progressUnavailable}>Progress data unavailable</Text>
-          ) : (
-            <View style={styles.progressTrack}>
-              <View
-                style={[styles.progressFill, { width: `${Math.max(0, Math.min(100, progress))}%` }]}
-              />
+          <Text style={styles.resumeLabel}>{nextStepTitle ? "Next up" : "Pathway progress"}</Text>
+          <Text numberOfLines={2} style={styles.resumeLessonTitle}>
+            {nextStepTitle ?? "Your pathway"}
+          </Text>
+          <Text numberOfLines={1} style={styles.resumeMeta}>
+            {nextStepTitle && nextStepOrder !== undefined && totalSteps
+              ? `Lesson ${nextStepOrder} of ${totalSteps} · `
+              : ""}
+            {progressPercent === null ? "Progress unavailable" : `${progressPercent}% complete`}
+          </Text>
+          {progressPercent === null ? null : (
+            <View style={styles.progressTrackContainer}>
+              <View style={styles.progressTrack} testID="dashboard-pathway-progress-track">
+                <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
+              </View>
             </View>
           )}
-          <Pressable accessibilityRole="button" onPress={onContinue} style={styles.resumeLink}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={nextStepTitle ? "Continue lesson" : "View your pathway"}
+            onPress={onContinue}
+            style={styles.resumeLink}
+          >
             <Text numberOfLines={1} style={styles.resumeText}>
-              {nextStepTitle ? `Continue ${nextStepTitle}` : "View your pathway"}
+              {nextStepTitle ? "Continue lesson" : "View your pathway"}
             </Text>
             <Ionicons name="arrow-forward" size={18} color={colors.primary} />
           </Pressable>
@@ -387,16 +434,39 @@ function StatCard({
   );
 }
 
-function GoalsSection({ snapshot }: { snapshot: DashboardSnapshot | null }) {
-  const completedDays = useMemo(() => new Set(snapshot?.completedWeekdays ?? []), [snapshot]);
+const dashboardGoalItems: {
+  action: DashboardGoalAction;
+  title: string;
+  rewardRule: string;
+}[] = [
+  { action: "explore-pathway", title: "Explore a pathway", rewardRule: "once per day" },
+  { action: "start-pathway", title: "Start a pathway", rewardRule: "once per career" },
+  { action: "start-lesson", title: "Start a lesson", rewardRule: "once per day" },
+  { action: "complete-lesson", title: "Complete a lesson", rewardRule: "once per lesson" },
+  { action: "save-career", title: "Save a career to compare", rewardRule: "once per career" },
+  { action: "quiz-submission", title: "Submit a quiz", rewardRule: "from quiz results" },
+];
+
+function GoalsSection({
+  goalCompletionsByDay,
+  status,
+  onRetry,
+  onGoalPress,
+}: {
+  goalCompletionsByDay: Record<string, DashboardGoalAction[]>;
+  status: "idle" | "loading" | "success" | "error";
+  onRetry: () => void;
+  onGoalPress: (goal: DashboardGoalAction) => void;
+}) {
   const week = useMemo(() => getCurrentWeek(new Date()), []);
+  const todayKey = getLocalDateKey(new Date());
 
   return (
     <SectionCard title="Today's Goals" testID="goals-section">
       <View style={styles.goalsInner}>
         <View style={styles.weekRow}>
           {week.map((date, index) => {
-            const complete = completedDays.has(index);
+            const complete = (goalCompletionsByDay[getLocalDateKey(date)]?.length ?? 0) > 0;
             const today = isSameDay(date, new Date());
             return (
               <View key={WEEKDAYS[index]} style={styles.weekDay}>
@@ -410,28 +480,56 @@ function GoalsSection({ snapshot }: { snapshot: DashboardSnapshot | null }) {
             );
           })}
         </View>
-        {snapshot ? (
-          <View style={styles.goalList}>
-            {snapshot.goals.map((goal) => (
-              <View key={goal.id} style={styles.goalRow} testID={`goal-${goal.id}`}>
-                <View style={[styles.goalIndicator, goal.completed && styles.goalComplete]}>
-                  {goal.completed ? (
-                    <Ionicons name="checkmark" size={14} color={colors.primary} />
-                  ) : null}
+        <View style={styles.goalList}>
+          {dashboardGoalItems.map(({ action, title, rewardRule }) => {
+            const completed = goalCompletionsByDay[todayKey]?.includes(action) ?? false;
+            const reward = GOAL_ACTION_REWARD_XP[action];
+            return (
+              <Pressable
+                key={action}
+                accessibilityRole="button"
+                accessibilityLabel={`${title}${completed ? ", completed today" : ""}. ${
+                  reward > 0
+                    ? `${completed ? "Reward" : "Earn"} ${reward} XP ${rewardRule}`
+                    : "Quiz XP is awarded from the quiz result"
+                }`}
+                accessibilityValue={{
+                  text: completed ? "Completed today" : "Not completed today",
+                }}
+                onPress={() => onGoalPress(action)}
+                style={styles.goalRow}
+                testID={`goal-${action}`}
+              >
+                <View style={[styles.goalIndicator, completed && styles.goalComplete]}>
+                  {completed ? <Ionicons name="checkmark" size={14} color={colors.primary} /> : null}
                 </View>
                 <Text
                   numberOfLines={1}
-                  style={[styles.goalTitle, goal.completed && styles.goalTitleComplete]}
+                  style={[styles.goalTitle, completed && styles.goalTitleComplete]}
                 >
-                  {goal.title}
+                  {title}
                 </Text>
-                <Text style={styles.xpBadge}>+{goal.xp} XP</Text>
-              </View>
-            ))}
-          </View>
-        ) : (
-          <Text style={styles.unavailableText}>Goals will appear when goal data is available.</Text>
-        )}
+                <Text style={styles.xpBadge}>
+                  {reward > 0 ? `+${reward} XP` : "Quiz XP"}
+                </Text>
+                <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={styles.activityUnavailable}>
+          Daily rewards reset each day; pathway, lesson, and career rewards are first-time only.
+          Quiz XP comes from quiz results.
+        </Text>
+        {status === "loading" || status === "idle" ? (
+          <Text style={styles.activityUnavailable}>Loading goal progress…</Text>
+        ) : status === "error" ? (
+          <Pressable accessibilityRole="button" onPress={onRetry}>
+            <Text accessibilityRole="alert" style={styles.activityUnavailable}>
+              Goal progress couldn’t be loaded or saved. Tap to retry.
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
     </SectionCard>
   );
@@ -502,13 +600,10 @@ function ProjectsSection({
   );
 }
 
-function ActivitySection({ snapshot }: { snapshot: DashboardSnapshot | null }) {
+function ActivitySection({ activity }: { activity: ReturnType<typeof useUserActivity> }) {
   const weeks = useMemo(() => getActivityWeeks(new Date()), []);
-  const activityByDaysAgo = useMemo(
-    () => new Map((snapshot?.activity ?? []).map(({ daysAgo, intensity }) => [daysAgo, intensity])),
-    [snapshot],
-  );
   const monthGroups = useMemo(() => groupMonths(weeks), [weeks]);
+  const hasActivity = Object.keys(activity.dailyCounts).length > 0;
 
   return (
     <SectionCard title="Activity" testID="activity-section">
@@ -517,7 +612,8 @@ function ActivitySection({ snapshot }: { snapshot: DashboardSnapshot | null }) {
           <View key={weekIndex} style={styles.activityColumn}>
             {week.map((date, dayIndex) => {
               const daysAgo = differenceInDays(new Date(), date);
-              const intensity = daysAgo >= 0 ? activityByDaysAgo.get(daysAgo) : undefined;
+              const count = daysAgo >= 0 ? activity.dailyCounts[getLocalDateKey(date)] ?? 0 : 0;
+              const intensity = count >= 3 ? 3 : count === 2 ? 2 : count === 1 ? 1 : undefined;
               const activityStyle =
                 intensity === 1
                   ? styles.activity1
@@ -526,7 +622,13 @@ function ActivitySection({ snapshot }: { snapshot: DashboardSnapshot | null }) {
                     : intensity === 3
                       ? styles.activity3
                       : styles.activityEmpty;
-              return <View key={dayIndex} style={[styles.activityCell, activityStyle]} />;
+              return (
+                <View
+                  key={dayIndex}
+                  testID={`activity-day-${getLocalDateKey(date)}`}
+                  style={[styles.activityCell, activityStyle]}
+                />
+              );
             })}
           </View>
         ))}
@@ -538,8 +640,16 @@ function ActivitySection({ snapshot }: { snapshot: DashboardSnapshot | null }) {
           </Text>
         ))}
       </View>
-      {snapshot === null ? (
-        <Text style={styles.activityUnavailable}>Activity history is not available yet.</Text>
+      {activity.status === "loading" && !hasActivity ? (
+        <Text style={styles.activityUnavailable}>Loading activity history…</Text>
+      ) : activity.status === "error" ? (
+        <Pressable accessibilityRole="button" onPress={() => void activity.retry()}>
+          <Text accessibilityRole="alert" style={styles.activityUnavailable}>
+            Activity history could not be loaded or saved. Tap to retry.
+          </Text>
+        </Pressable>
+      ) : activity.status === "success" && !hasActivity ? (
+        <Text style={styles.activityUnavailable}>No activity recorded yet.</Text>
       ) : null}
     </SectionCard>
   );
@@ -679,6 +789,13 @@ function getActivityWeeks(today: Date): Date[][] {
   );
 }
 
+function getLocalDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function groupMonths(weeks: Date[][]): { label: string; span: number }[] {
   const groups: { label: string; span: number }[] = [];
   for (const week of weeks) {
@@ -808,39 +925,58 @@ const styles = StyleSheet.create({
   },
   continueButtonPressed: { backgroundColor: "#7C4CE0" },
   continueLabel: { ...typography.bodyMedium, color: colors.surface, fontSize: 15 },
-  progressLabel: {
+  resumePathwayTitle: {
     position: "absolute",
     left: spacing.lg,
-    top: spacing.lg,
+    top: spacing.md,
+    maxWidth: "68%",
+    ...typography.caption,
     color: colors.textSecondary,
-    fontSize: 15,
+    fontWeight: "600",
   },
-  progressValue: {
+  resumeLabel: {
     position: "absolute",
     left: spacing.lg,
-    top: 44,
-    ...typography.title,
-    fontSize: 24,
+    top: 34,
+    ...typography.caption,
+    color: colors.primaryDark,
+    textTransform: "uppercase",
+  },
+  resumeLessonTitle: {
+    position: "absolute",
+    left: spacing.lg,
+    top: 51,
+    maxWidth: "68%",
+    ...typography.sectionTitle,
+    fontSize: 18,
+    lineHeight: 22,
     color: colors.text,
   },
-  progressTrack: {
+  resumeMeta: {
+    position: "absolute",
+    left: spacing.lg,
+    top: 98,
+    ...typography.caption,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
+    color: colors.textSecondary,
+  },
+  progressTrackContainer: {
     position: "absolute",
     left: spacing.lg,
     right: spacing.xl,
     bottom: 42,
     height: 7,
+  },
+  progressTrack: {
+    width: "65%",
+    height: "100%",
     borderRadius: radius.pill,
     backgroundColor: "#FFFFFF",
     overflow: "hidden",
   },
   progressFill: { height: "100%", borderRadius: radius.pill, backgroundColor: colors.primary },
-  progressUnavailable: {
-    position: "absolute",
-    left: spacing.lg,
-    bottom: 44,
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
   resumeLink: {
     position: "absolute",
     left: spacing.lg,

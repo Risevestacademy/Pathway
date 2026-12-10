@@ -33,11 +33,83 @@ type OpportunitiesProps = NativeStackScreenProps<RootStackParamList, "Opportunit
 type SavedProps = NativeStackScreenProps<RootStackParamList, "Saved">;
 
 export function PathwayTabScreen({ navigation, route }: PathwayProps) {
-  if (route.params?.tab === "skillCheck") {
-    // SkillCheckScreen owns its dashboard frame and bottom tab bar. Host it directly.
-    return <SkillCheckScreen navigation={navigation} />;
-  }
-  return <RoadmapLandingScreen navigation={navigation} />;
+  const selectedTab = route.params?.tab === "skillCheck" ? "skillCheck" : "roadmap";
+  const [hasVisitedSkillCheck, setHasVisitedSkillCheck] = React.useState(
+    selectedTab === "skillCheck",
+  );
+
+  const selectPathwayTab = (tab: "roadmap" | "skillCheck") => {
+    if (tab === "skillCheck") setHasVisitedSkillCheck(true);
+    navigation.navigate("PathwayTab", { tab });
+  };
+
+  return (
+    <DashboardScreenFrame
+      activeTab="Pathway"
+      onSelectTab={(tab) => navigateToDashboardTab(navigation, tab)}
+    >
+      <View style={styles.pathwayTabContainer}>
+        <View style={styles.pathwaySegments} accessibilityRole="tablist">
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityState={{ selected: selectedTab === "roadmap" }}
+            onPress={() => selectPathwayTab("roadmap")}
+            style={[
+              styles.pathwaySegment,
+              selectedTab === "roadmap" && styles.pathwaySegmentSelected,
+            ]}
+          >
+            <Text
+              style={[
+                styles.pathwaySegmentText,
+                selectedTab === "roadmap" && styles.pathwaySegmentTextSelected,
+              ]}
+            >
+              Roadmap
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityState={{ selected: selectedTab === "skillCheck" }}
+            onPress={() => selectPathwayTab("skillCheck")}
+            style={[
+              styles.pathwaySegment,
+              selectedTab === "skillCheck" && styles.pathwaySegmentSelected,
+            ]}
+          >
+            <Text
+              style={[
+                styles.pathwaySegmentText,
+                selectedTab === "skillCheck" && styles.pathwaySegmentTextSelected,
+              ]}
+            >
+              Skill Check
+            </Text>
+          </Pressable>
+        </View>
+        <View style={styles.pathwayTabContent}>
+          <View
+            style={[
+              styles.pathwayTabScreen,
+              selectedTab !== "roadmap" && styles.pathwayTabScreenHidden,
+            ]}
+          >
+            <RoadmapLandingScreen navigation={navigation} />
+          </View>
+          {hasVisitedSkillCheck ? (
+            <View
+              style={[
+                styles.pathwayTabScreen,
+                selectedTab !== "skillCheck" && styles.pathwayTabScreenHidden,
+              ]}
+            >
+              <SkillCheckScreen />
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </DashboardScreenFrame>
+  );
 }
 
 export function OpportunitiesTabScreen({ navigation, route }: OpportunitiesProps) {
@@ -218,6 +290,28 @@ export function SavedPathwaysScreen({ navigation }: SavedProps) {
 }
 
 const styles = StyleSheet.create({
+  pathwayTabContainer: { flex: 1 },
+  pathwaySegments: {
+    flexDirection: "row",
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.md,
+    padding: 3,
+    borderRadius: radius.pill,
+    backgroundColor: colors.background,
+  },
+  pathwaySegment: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
+  },
+  pathwaySegmentSelected: { backgroundColor: colors.primary },
+  pathwaySegmentText: { ...typography.bodyMedium, color: colors.textSecondary },
+  pathwaySegmentTextSelected: { color: colors.surface },
+  pathwayTabContent: { flex: 1 },
+  pathwayTabScreen: { flex: 1 },
+  pathwayTabScreenHidden: { display: "none" },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   centered: { flex: 1, justifyContent: "center" },
   title: { ...typography.title, color: colors.text },

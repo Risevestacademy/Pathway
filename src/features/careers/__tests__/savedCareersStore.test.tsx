@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { clearSavedCareersStore, useSavedCareers } from "../store/savedCareersStore";
+import { recordDashboardGoalAction } from "@features/dashboard/store/xpStore";
 import type { Career } from "../types";
 
 const mockSecureStorage = new Map<string, string>();
@@ -12,6 +13,9 @@ jest.mock("expo-secure-store", () => ({
   deleteItemAsync: jest.fn(async (key: string) => {
     mockSecureStorage.delete(key);
   }),
+}));
+jest.mock("@features/dashboard/store/xpStore", () => ({
+  recordDashboardGoalAction: jest.fn().mockResolvedValue(undefined),
 }));
 
 const career: Career = {
@@ -57,5 +61,12 @@ describe("saved careers store", () => {
     await act(async () => result.current.toggle(career));
     await act(async () => result.current.toggle(career));
     expect(result.current.careers).toEqual([]);
+    expect(recordDashboardGoalAction).toHaveBeenCalledTimes(1);
+    expect(recordDashboardGoalAction).toHaveBeenCalledWith(
+      "user-one",
+      "save-career",
+      career.id,
+      expect.any(String),
+    );
   });
 });

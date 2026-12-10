@@ -59,10 +59,19 @@ The store is created via `createCareersStore(repository)` so tests inject mocks.
   authenticated pathway mutation endpoints. Skill Check loads available stage
   quizzes and submits answer IDs without exposing correct answers until the
   backend returns the result.
-- XP, streak, goals, projects, and activity do not currently have dashboard
-  endpoints. Quiz XP and earned quiz-tier trophies are stored per user on the
-  device and do not sync across devices. Development uses deterministic
-  fixtures for other dashboard sections; set
+- XP, streak, goals, and projects do not currently have dashboard endpoints.
+  Quiz XP, goal rewards, earned quiz-tier trophies, and activity history are
+  stored per user on the device and do not sync across devices. Goals award
+  XP after viewing pathway details (+10 once/day), activating a pathway (+15
+  once per career), opening a lesson (+5 once/day), completing a lesson (+20
+  once per step), or saving a career (+5 once per career). Quiz submission
+  completes its goal without an extra goal bonus; it uses only the XP returned
+  by the quiz API. Goal history and activity are local-day based and retained
+  for 140 days; quiz-tier trophies and one-time goal reward IDs remain stored
+  per user. Activity counts successful pathway activations and quiz
+  submissions; history is not backfilled. Skill Check rewards are deferred
+  because its current screen does not persist completed assessments.
+  Development uses deterministic fixtures for other dashboard sections; set
   `EXPO_PUBLIC_DASHBOARD_FIXTURE=existing` to preview the populated reference
   state.
 - The Lanes Completed card derives its count from saved-pathway progress. A

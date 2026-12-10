@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { StageQuizScreen } from "../screens/StageQuizScreen";
 import { pathwayLearningApi } from "../api/pathwayLearningApi";
 import { usePathwayDetails } from "../hooks/useDashboardQueries";
-import { recordQuizResult } from "../store/xpStore";
+import { recordDashboardGoalAction, recordQuizResult } from "../store/xpStore";
+import { recordUserActivity } from "../store/activityStore";
 
 jest.mock("../components/DashboardScreenFrame", () => ({
   DashboardScreenFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -20,6 +21,10 @@ jest.mock("@features/auth/context/AuthContext", () => ({
 }));
 jest.mock("../store/xpStore", () => ({
   recordQuizResult: jest.fn(),
+  recordDashboardGoalAction: jest.fn(),
+}));
+jest.mock("../store/activityStore", () => ({
+  recordUserActivity: jest.fn(),
 }));
 jest.mock("../api/pathwayLearningApi", () => ({
   pathwayLearningApi: {
@@ -32,6 +37,8 @@ jest.mock("../api/pathwayLearningApi", () => ({
 const api = jest.mocked(pathwayLearningApi);
 const mockPathwayDetails = jest.mocked(usePathwayDetails);
 const mockRecordQuizResult = jest.mocked(recordQuizResult);
+const mockRecordDashboardGoalAction = jest.mocked(recordDashboardGoalAction);
+const mockRecordUserActivity = jest.mocked(recordUserActivity);
 const navigationMock = {
   navigate: jest.fn(),
   goBack: jest.fn(),
@@ -84,6 +91,8 @@ describe("StageQuizScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRecordQuizResult.mockResolvedValue(undefined);
+    mockRecordDashboardGoalAction.mockResolvedValue(undefined);
+    mockRecordUserActivity.mockResolvedValue(undefined);
     mockPathwayDetails.mockReturnValue({
       status: "success",
       data: {
@@ -197,6 +206,22 @@ describe("StageQuizScreen", () => {
     const resultTier = correct === 5 ? "full" : correct === 4 ? "nice" : "good";
     await waitFor(() =>
       expect(mockRecordQuizResult).toHaveBeenCalledWith("user-1", "quiz-1", resultTier, 20),
+    );
+    await waitFor(() =>
+      expect(mockRecordUserActivity).toHaveBeenCalledWith(
+        "user-1",
+        `quiz-1:${result.submittedAt}`,
+        "quiz-submission",
+        result.submittedAt,
+      ),
+    );
+    await waitFor(() =>
+      expect(mockRecordDashboardGoalAction).toHaveBeenCalledWith(
+        "user-1",
+        "quiz-submission",
+        result.quizId,
+        result.submittedAt,
+      ),
     );
 
     fireEvent.press(screen.getByRole("button", { name: "See my answers" }));

@@ -56,8 +56,19 @@ jest.mock("../screens/PathwayProgressTab", () => ({
 }));
 jest.mock("@features/careers/screens/SkillCheckScreen", () => ({
   SkillCheckScreen: () => {
-    const { Text: MockText } = jest.requireActual<typeof import("react-native")>("react-native");
-    return <MockText>Original Skill Check content</MockText>;
+    const ReactMock = jest.requireActual<typeof import("react")>("react");
+    const { Pressable: MockPressable, Text: MockText } =
+      jest.requireActual<typeof import("react-native")>("react-native");
+    const [started, setStarted] = ReactMock.useState(false);
+    return (
+      <>
+        <MockText>Original Skill Check content</MockText>
+        <MockPressable onPress={() => setStarted(true)}>
+          <MockText>Enter Skill Check</MockText>
+        </MockPressable>
+        {started ? <MockText>Skill Check state retained</MockText> : null}
+      </>
+    );
   },
 }));
 
@@ -93,12 +104,21 @@ describe("Roadmap navigation shell", () => {
     mockUseProgress.mockReturnValue({ status: "success", data: { progress: { pathwayId: "path-1", progress: { completed: 4, total: 8, percentage: 50, selfReported: true }, stages: [], completedSteps: [], nextStep: null }, resources: { pathwayId: "path-1", stages: [], optionalPaidCourses: [] }, tasks: { pathwayId: "path-1", stages: [] } }, retry: jest.fn() } as never);
   });
 
-  it("defaults to Roadmap and navigates to the untouched Skill Check screen via the optional route param", () => {
+  it("keeps both grouped tabs available and retains Skill Check state when switching", () => {
     renderPathwayTab();
     expect(screen.getByRole("tab", { name: "Roadmap" }).props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByRole("tab", { name: "Skill Check" }).props.accessibilityState).toEqual({ selected: false });
     fireEvent.press(screen.getByRole("tab", { name: "Skill Check" }));
     expect(screen.getByText("Original Skill Check content")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Roadmap" }).props.accessibilityState).toEqual({ selected: false });
+    expect(screen.getByRole("tab", { name: "Skill Check" }).props.accessibilityState).toEqual({ selected: true });
+    fireEvent.press(screen.getByText("Enter Skill Check"));
+
+    fireEvent.press(screen.getByRole("tab", { name: "Roadmap" }));
+    expect(screen.getByText("Your roadmaps")).toBeTruthy();
+    fireEvent.press(screen.getByRole("tab", { name: "Skill Check" }));
+
+    expect(screen.getByText("Skill Check state retained")).toBeTruthy();
   });
 
   it("can be opened directly on Skill Check using the optional route param", () => {

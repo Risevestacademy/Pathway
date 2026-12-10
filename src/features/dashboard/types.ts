@@ -432,13 +432,6 @@ export interface StartingPointResponseDto {
   progress: ActivePathwayProgressDto;
 }
 
-export interface DashboardGoal {
-  id: string;
-  title: string;
-  xp: number;
-  completed: boolean;
-}
-
 export interface DashboardProject {
   id: string;
   title: string;
@@ -455,12 +448,8 @@ export interface DashboardAchievement {
 }
 
 export interface DashboardSnapshot {
-  xp: number;
   streak: number;
-  goals: DashboardGoal[];
-  completedWeekdays: number[];
   projects: DashboardProject[];
-  activity: { daysAgo: number; intensity: 1 | 2 | 3 }[];
   trophyCount: number;
   achievements: DashboardAchievement[];
 }

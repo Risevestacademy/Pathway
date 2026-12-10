@@ -1,29 +1,14 @@
 import type { DashboardSnapshot } from "../types";
 
 const newUserFixture: DashboardSnapshot = {
-  xp: 0,
   streak: 1,
-  goals: [
-    { id: "explore-pathway", title: "Explore a pathway", xp: 30, completed: false },
-    { id: "frontend-skill-check", title: "Take the Frontend skill check", xp: 30, completed: false },
-    { id: "save-career", title: "Save a career to compare", xp: 10, completed: false },
-  ],
-  completedWeekdays: [0],
   projects: [],
-  activity: [],
   trophyCount: 0,
   achievements: [],
 };
 
 const existingUserFixture: DashboardSnapshot = {
-  xp: 100,
   streak: 1,
-  goals: [
-    { id: "finish-lesson", title: "Finish Lesson 3: Semantic HTML", xp: 20, completed: true },
-    { id: "frontend-skill-check", title: "Take the Frontend skill check", xp: 30, completed: false },
-    { id: "save-career", title: "Save a career to compare", xp: 10, completed: false },
-  ],
-  completedWeekdays: [0, 1, 2],
   projects: [
     {
       id: "accessible-form-ui",
@@ -33,17 +18,6 @@ const existingUserFixture: DashboardSnapshot = {
       progress: 14,
       pathwayTitle: "Frontend & FullStack Pathway",
     },
-  ],
-  activity: [
-    { daysAgo: 0, intensity: 3 },
-    { daysAgo: 1, intensity: 2 },
-    { daysAgo: 2, intensity: 1 },
-    { daysAgo: 4, intensity: 3 },
-    { daysAgo: 7, intensity: 2 },
-    { daysAgo: 9, intensity: 1 },
-    { daysAgo: 12, intensity: 3 },
-    { daysAgo: 15, intensity: 2 },
-    { daysAgo: 20, intensity: 1 },
   ],
   trophyCount: 4,
   achievements: [

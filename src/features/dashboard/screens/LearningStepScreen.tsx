@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -18,6 +18,7 @@ import { DashboardScreenFrame } from "../components/DashboardScreenFrame";
 import { usePathwayStepDetails } from "../hooks/useDashboardQueries";
 import { navigateToDashboardTab } from "../navigation";
 import { updatePathwayStepStatus } from "../api/dashboardMutations";
+import { recordDashboardGoalAction } from "../store/xpStore";
 
 type Props = NativeStackScreenProps<RootStackParamList, "LearningStep">;
 
@@ -40,6 +41,18 @@ export function LearningStepScreen({ navigation, route }: Props) {
   const query = usePathwayStepDetails(route.params.stepId);
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (state.status !== "authenticated" || query.data?.id !== route.params.stepId) return;
+    void recordDashboardGoalAction(
+      userId,
+      "start-lesson",
+      route.params.stepId,
+      new Date().toISOString(),
+    ).catch((error: unknown) => {
+      console.error("Could not save lesson-start goal progress.", error);
+    });
+  }, [query.data?.id, route.params.stepId, state.status, userId]);
 
   const updateStatus = async (status: "COMPLETED" | "NOT_STARTED") => {
     if (!query.data) return;

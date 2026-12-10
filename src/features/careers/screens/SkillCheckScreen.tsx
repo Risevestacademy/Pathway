@@ -8,10 +8,9 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type { SvgProps } from "react-native-svg";
-import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import BackendIcon from "@app/assets/icons/backend.svg";
 import DataEngineeringIcon from "@app/assets/icons/dataeng.svg";
 import DesignerIcon from "@app/assets/icons/designer.svg";
@@ -20,14 +19,9 @@ import ProductIcon from "@app/assets/icons/product.svg";
 import { colors, radius, spacing, typography } from "@shared/design-system/tokens";
 import { EmptyState } from "@shared/components/EmptyState";
 import { ErrorState } from "@shared/components/ErrorState";
-import type { RootStackParamList } from "@app/navigation/types";
 import { careersRepository } from "../api/careersRepository";
 import type { Career } from "../types";
-import { DashboardScreenFrame } from "@features/dashboard/components/DashboardScreenFrame";
-import { navigateToDashboardTab } from "@features/dashboard/navigation";
-import type { DashboardTab } from "@features/dashboard/types";
 
-type Props = NativeStackScreenProps<RootStackParamList, "PathwayTab">;
 type SkillRating = "have" | "notYet" | "notSure";
 type ScreenMode = "catalogue" | "skills" | "summary";
 type Skill = { name: string; description: string };
@@ -187,7 +181,7 @@ function getSkillCategories(career: Career): SkillCategory[] {
   return skillsByDomain[domain];
 }
 
-export function SkillCheckScreen({ navigation }: Pick<Props, "navigation">) {
+export function SkillCheckScreen() {
   const insets = useSafeAreaInsets();
   const [careers, setCareers] = useState<Career[]>([]);
   const [listStatus, setListStatus] = useState<"loading" | "success" | "error">("loading");
@@ -253,10 +247,8 @@ export function SkillCheckScreen({ navigation }: Pick<Props, "navigation">) {
     setModal(null);
   };
 
-  const selectTab = (tab: DashboardTab) => navigateToDashboardTab(navigation, tab);
-
   const renderCatalogue = () => (
-    <DashboardScreenFrame activeTab="Pathway" onSelectTab={selectTab}>
+    <View style={styles.safeArea}>
       <ScrollView
         contentContainerStyle={styles.catalogueContent}
         showsVerticalScrollIndicator={false}
@@ -329,7 +321,7 @@ export function SkillCheckScreen({ navigation }: Pick<Props, "navigation">) {
         )}
       </ScrollView>
       {renderModal()}
-    </DashboardScreenFrame>
+    </View>
   );
 
   const renderModal = () => (
@@ -437,7 +429,7 @@ export function SkillCheckScreen({ navigation }: Pick<Props, "navigation">) {
 
   if (!selectedCareer) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <View style={styles.safeArea}>
         <View style={styles.pageContent}>
           <EmptyState
             icon="briefcase-outline"
@@ -446,13 +438,13 @@ export function SkillCheckScreen({ navigation }: Pick<Props, "navigation">) {
           />
           <ActionButton title="Back to careers" onPress={() => setMode("catalogue")} />
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   if (mode === "summary") {
     return (
-      <SafeAreaView style={styles.safeArea} testID="skill-check-summary">
+      <View style={styles.safeArea} testID="skill-check-summary">
         <View style={styles.pageContent}>
           <ScrollView
             contentContainerStyle={styles.summaryContent}
@@ -532,14 +524,14 @@ export function SkillCheckScreen({ navigation }: Pick<Props, "navigation">) {
             <ActionButton title="Back to skills" secondary onPress={() => setMode("skills")} />
           </View>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   const currentCategory = categories[categoryIndex];
 
   return (
-    <SafeAreaView style={styles.safeArea} testID="skill-check-questions">
+    <View style={styles.safeArea} testID="skill-check-questions">
       <View style={styles.pageContent}>
         <ScrollView
           contentContainerStyle={styles.skillsContent}
@@ -659,7 +651,7 @@ export function SkillCheckScreen({ navigation }: Pick<Props, "navigation">) {
         </View>
       </View>
       {renderModal()}
-    </SafeAreaView>
+    </View>
   );
 }
 

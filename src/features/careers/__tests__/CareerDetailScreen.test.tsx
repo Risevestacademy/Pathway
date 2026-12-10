@@ -9,6 +9,7 @@ import { useCareersStore } from "../store/careersStore";
 import { useSavedCareers } from "../store/savedCareersStore";
 import type { CareerDetail } from "../types";
 import { activatePathway } from "@features/dashboard/api/dashboardMutations";
+import { recordDashboardGoalAction } from "@features/dashboard/store/xpStore";
 
 jest.mock("@features/auth/context/AuthContext", () => ({
   useAuth: () => ({
@@ -20,6 +21,9 @@ jest.mock("../store/savedCareersStore", () => ({
 }));
 jest.mock("@features/dashboard/api/dashboardMutations", () => ({
   activatePathway: jest.fn(),
+}));
+jest.mock("@features/dashboard/store/xpStore", () => ({
+  recordDashboardGoalAction: jest.fn().mockResolvedValue(undefined),
 }));
 
 const careerDetail: CareerDetail = {
@@ -81,6 +85,14 @@ describe("CareerDetailScreen", () => {
   it("shows detail tabs and opens the roadmap from the hero button", async () => {
     const { getByText, getByTestId } = renderScreen();
 
+    await waitFor(() =>
+      expect(recordDashboardGoalAction).toHaveBeenCalledWith(
+        "test-user",
+        "explore-pathway",
+        careerDetail.id,
+        expect.any(String),
+      ),
+    );
     expect(getByText("What the role involves")).toBeTruthy();
     fireEvent.press(getByText("Career Projection"));
     expect(getByText("Pay & job outlook")).toBeTruthy();

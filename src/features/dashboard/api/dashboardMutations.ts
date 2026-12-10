@@ -9,6 +9,8 @@ import {
   updateDashboardStepCache,
   updateDashboardStartingPointCache,
 } from "../hooks/useDashboardQueries";
+import { recordUserActivity } from "../store/activityStore";
+import { recordDashboardGoalAction } from "../store/xpStore";
 import type { StepProgressStatus } from "../types";
 import type { PathwayMetadataDto, PathwayProgressScreenDataDto } from "../types";
 
@@ -170,6 +172,16 @@ export async function updateProgressItem(
 
 export async function activatePathway(userId: string, careerId: string): Promise<void> {
   const activePathway = await dashboardApi.setActivePathway(careerId);
+  try {
+    await recordDashboardGoalAction(userId, "start-pathway", careerId, new Date().toISOString());
+  } catch (error) {
+    console.error("Could not save pathway-start goal progress.", error);
+  }
+  try {
+    await recordUserActivity(userId, careerId, "pathway-start", new Date().toISOString());
+  } catch (error) {
+    console.error("Could not save pathway-start activity.", error);
+  }
   updateDashboardActivePathwayCache(userId, activePathway);
   await refreshDashboardQueries(userId);
 }
@@ -181,6 +193,18 @@ export async function updatePathwayStepStatus(
   status: StepProgressStatus,
 ): Promise<void> {
   await pathwayLearningApi.setStepCompletion(pathwayId, stepId, status === "COMPLETED");
+  if (status === "COMPLETED") {
+    try {
+      await recordDashboardGoalAction(
+        userId,
+        "complete-lesson",
+        stepId,
+        new Date().toISOString(),
+      );
+    } catch (error) {
+      console.error("Could not save lesson-completion goal progress.", error);
+    }
+  }
   updateDashboardStepCache(userId, stepId, status);
   await refreshDashboardQueries(userId);
 }

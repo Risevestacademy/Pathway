@@ -3,6 +3,7 @@ import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import { useEffect } from "react";
 import type { Career } from "../types";
+import { recordDashboardGoalAction } from "@features/dashboard/store/xpStore";
 
 type LoadStatus = "idle" | "loading" | "success" | "error";
 
@@ -89,6 +90,18 @@ function createSavedCareersStore(userId: string) {
       try {
         await SecureStore.setItemAsync(storageKey, JSON.stringify(updated));
         set({ careers: updated });
+        if (!isSaved) {
+          try {
+            await recordDashboardGoalAction(
+              userId,
+              "save-career",
+              career.id,
+              new Date().toISOString(),
+            );
+          } catch (error) {
+            console.error("Could not save career-save goal progress.", error);
+          }
+        }
       } catch {
         const message = "We couldn't update saved careers on this device.";
         set({ mutationError: message });

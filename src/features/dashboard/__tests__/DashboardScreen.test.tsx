@@ -8,6 +8,7 @@ import { useActivePathway, useSavedPathways } from "../hooks/useDashboardQueries
 import { useAuth } from "@features/auth/context/AuthContext";
 import { useSavedCareers } from "@features/careers/store/savedCareersStore";
 import { useXpTotal } from "../store/xpStore";
+import { useUserActivity } from "../store/activityStore";
 import type { RootStackParamList } from "@app/navigation/types";
 
 jest.mock("../hooks/useDashboardQueries", () => ({
@@ -23,7 +24,18 @@ jest.mock("@features/careers/store/savedCareersStore", () => ({
   useSavedCareers: jest.fn(),
 }));
 jest.mock("../store/xpStore", () => ({
+  GOAL_ACTION_REWARD_XP: {
+    "explore-pathway": 10,
+    "start-pathway": 15,
+    "start-lesson": 5,
+    "complete-lesson": 20,
+    "save-career": 5,
+    "quiz-submission": 0,
+  },
   useXpTotal: jest.fn(),
+}));
+jest.mock("../store/activityStore", () => ({
+  useUserActivity: jest.fn(),
 }));
 jest.mock("@features/auth/context/AuthContext", () => ({
   useAuth: jest.fn(),
@@ -52,6 +64,7 @@ const mockUseActivePathway = jest.mocked(useActivePathway);
 const mockUseSavedPathways = jest.mocked(useSavedPathways);
 const mockUseSavedCareers = jest.mocked(useSavedCareers);
 const mockUseXpTotal = jest.mocked(useXpTotal);
+const mockUseUserActivity = jest.mocked(useUserActivity);
 const mockUseAuth = jest.mocked(useAuth);
 
 function renderDashboard() {
@@ -95,14 +108,28 @@ describe("DashboardScreen", () => {
 
   beforeEach(() => {
     process.env.EXPO_PUBLIC_DASHBOARD_FIXTURE = "";
+    mockUseUserActivity.mockReturnValue({
+      dailyCounts: {},
+      startedPathwayIds: [],
+      recentQuizEventIds: [],
+      status: "success",
+      errorMessage: null,
+      load: jest.fn(),
+      retry: jest.fn(),
+      record: jest.fn(),
+    });
     mockUseXpTotal.mockReturnValue({
       total: 0,
       awardedQuizIds: [],
       earnedQuizTiers: [],
+      goalCompletionsByDay: {},
+      awardedGoalKeys: [],
       status: "success",
       errorMessage: null,
       load: jest.fn(),
+      retry: jest.fn(),
       recordResult: jest.fn(),
+      recordGoalAction: jest.fn(),
     });
     mockUseAuth.mockReturnValue({
       state: {
@@ -188,6 +215,36 @@ describe("DashboardScreen", () => {
     expect(queryByTestId("dashboard-hero-card")).toBeTruthy();
   });
 
+  it("uses recorded goal actions for completion and opens the relevant destination", () => {
+    const today = new Date();
+    const todayKey = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0"),
+    ].join("-");
+    mockUseXpTotal.mockReturnValue({
+      total: 10,
+      awardedQuizIds: [],
+      earnedQuizTiers: [],
+      goalCompletionsByDay: { [todayKey]: ["explore-pathway"] },
+      awardedGoalKeys: [`daily:explore-pathway:${todayKey}`],
+      status: "success",
+      errorMessage: null,
+      load: jest.fn(),
+      retry: jest.fn(),
+      recordResult: jest.fn(),
+      recordGoalAction: jest.fn(),
+    });
+
+    const { getByTestId, getByText } = renderDashboard();
+
+    expect(getByTestId("goal-explore-pathway").props.accessibilityValue).toEqual({
+      text: "Completed today",
+    });
+    fireEvent.press(getByTestId("goal-start-pathway"));
+    expect(getByText("Explore destination")).toBeTruthy();
+  });
+
   it("counts completed pathways in the Lanes Completed card", () => {
     const pathways = [
       {
@@ -230,10 +287,14 @@ describe("DashboardScreen", () => {
       total: 50,
       awardedQuizIds: ["quiz-1", "quiz-2"],
       earnedQuizTiers: [],
+      goalCompletionsByDay: {},
+      awardedGoalKeys: [],
       status: "success",
       errorMessage: null,
       load: jest.fn(),
+      retry: jest.fn(),
       recordResult: jest.fn(),
+      recordGoalAction: jest.fn(),
     });
 
     const { getByText } = renderDashboard();
@@ -246,10 +307,14 @@ describe("DashboardScreen", () => {
       total: 0,
       awardedQuizIds: [],
       earnedQuizTiers: ["good"],
+      goalCompletionsByDay: {},
+      awardedGoalKeys: [],
       status: "success",
       errorMessage: null,
       load: jest.fn(),
+      retry: jest.fn(),
       recordResult: jest.fn(),
+      recordGoalAction: jest.fn(),
     });
 
     const { getByTestId } = renderDashboard();
@@ -257,6 +322,31 @@ describe("DashboardScreen", () => {
 
     expect(trophies.getByTestId("quiz-trophy-good")).toBeTruthy();
     expect(trophies.getByText("1")).toBeTruthy();
+  });
+
+  it("maps local activity counts to the dashboard heatmap", () => {
+    const today = new Date();
+    const todayKey = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0"),
+    ].join("-");
+    mockUseUserActivity.mockReturnValue({
+      dailyCounts: { [todayKey]: 3 },
+      startedPathwayIds: [],
+      recentQuizEventIds: [],
+      status: "success",
+      errorMessage: null,
+      load: jest.fn(),
+      retry: jest.fn(),
+      record: jest.fn(),
+    });
+
+    const { getByTestId } = renderDashboard();
+
+    expect(getByTestId(`activity-day-${todayKey}`).props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ backgroundColor: "#8B5CF6" })]),
+    );
   });
 
   it("uses the documented first and last names when fullName is null", () => {
@@ -542,10 +632,15 @@ describe("DashboardScreen", () => {
 
     const { getByTestId, getByText } = renderDashboard();
     expect(getByTestId("dashboard-hero-card")).toBeTruthy();
-    expect(getByText("38%")).toBeTruthy();
+    expect(getByText("Frontend Pathway")).toBeTruthy();
+    expect(getByText("Next up")).toBeTruthy();
+    expect(getByText("Semantic HTML")).toBeTruthy();
+    expect(getByText("Lesson 3 of 5 · 38% complete")).toBeTruthy();
+    expect(getByTestId("dashboard-pathway-progress-track").props.style).toEqual(
+      expect.objectContaining({ width: "65%" }),
+    );
     expect(getByText("Accessible Form UI")).toBeTruthy();
-    expect(getByText("Continue Semantic HTML")).toBeTruthy();
-    fireEvent.press(getByText("Continue Semantic HTML"));
+    fireEvent.press(getByText("Continue lesson"));
     await waitFor(() => expect(getByText("Learning step step-3")).toBeTruthy());
   });
 

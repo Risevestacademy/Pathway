@@ -8,6 +8,12 @@ import { updateProgressItem } from "../api/dashboardMutations";
 import type { PathwayMetadataDto, PathwayProgressScreenDataDto, PathwayTaskDetailDto } from "../types";
 
 jest.mock("../components/DashboardScreenFrame", () => ({ DashboardScreenFrame: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+jest.mock("@app/assets/icons/arrow-down.svg", () => {
+  const ReactMock = jest.requireActual<typeof import("react")>("react");
+  const { View: MockView } = jest.requireActual<typeof import("react-native")>("react-native");
+  return ({ style }: { style?: object }) =>
+    ReactMock.createElement(MockView, { testID: "arrow-down-icon", style });
+});
 jest.mock("../navigation", () => ({ navigateToDashboardTab: jest.fn() }));
 jest.mock("../hooks/useDashboardQueries", () => ({ usePathwayProgress: jest.fn(), usePathwayDetails: jest.fn(), usePathwayTasks: jest.fn(() => ({ data: null, status: "success", retry: jest.fn() })), getPathwayProgressSnapshot: jest.fn(() => null) }));
 jest.mock("../api/pathwayLearningApi", () => ({ pathwayLearningApi: { getTask: jest.fn(), setTaskChecklistItemAndRead: jest.fn() } }));
@@ -51,7 +57,12 @@ describe("Practicals and task brief", () => {
   it("expands summary and opens the task brief with contextual route params", () => {
     tasksHook.mockReturnValue({ data: data().tasks, status: "success", retry: jest.fn() } as never);
     render(<PracticeTasksTab {...tabProps(q(data().progress))} />);
-    fireEvent.press(screen.getByRole("button", { name: "Expand Make a moodboard" }));
+    const expandButton = screen.getByRole("button", { name: "Expand Make a moodboard" });
+    expect(screen.getByTestId("arrow-down-icon").props.style).toBeUndefined();
+    fireEvent.press(expandButton);
+    expect(screen.getByTestId("arrow-down-icon").props.style).toEqual({
+      transform: [{ rotate: "180deg" }],
+    });
     expect(screen.getByText("Explore a visual direction")).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "View brief" }));
     expect(navMock.navigate).toHaveBeenCalledWith("PracticeTaskDetail", expect.objectContaining({ taskId: "task-1", stepOrder: 1 }));
